@@ -1,0 +1,8 @@
+/* Owner: Mahmoud
+   Mobile-first styles for iPhone Safari. Keep it simple and readable. */
+
+/* TODO: base: system font, 16px inputs (stops iPhone zooming in on focus), no horizontal scroll */
+/* TODO: login view: centered column of inputs and buttons */
+/* TODO: chat view: header (name + online/offline dot), conversation list, log area that scrolls, input bar at the bottom */
+/* TODO: message bubbles: mine on the right, others on the left, sender name + time small, "pending" faded */
+/* TODO: selected conversation highlighted */

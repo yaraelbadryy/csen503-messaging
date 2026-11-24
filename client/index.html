@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<!-- Owner: Yara. Page layout only; logic is in app.js, styling in style.css. -->
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>CSEN503 Chat</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <!-- Login view -->
+    <section id="loginView">
+        <!-- TODO: username input, password input,
+                   protocol <select id="protocol"> with options "ws" (WebSocket, custom) and "http" (HTTP polling),
+                   Register button, Login button, an error line -->
+    </section>
+
+    <!-- Chat view (hidden until logged in) -->
+    <section id="chatView" hidden>
+        <!-- TODO: header with my name + online/offline status -->
+        <!-- TODO: conversation list (users + groups) and a "New group" button -->
+        <!-- TODO: chat log of the open conversation, text input (single line) + Send button -->
+        <!-- TODO (Mahmoud's area): "Run latency test" button + <div id="perfResult"></div> -->
+    </section>
+
+    <script src="http.js"></script>
+    <script src="perf.js"></script>
+    <script src="app.js"></script>
+</body>
+</html>

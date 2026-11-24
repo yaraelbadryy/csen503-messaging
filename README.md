@@ -1,1 +1,83 @@
-# csen503-messaging
+# Real-Time Client-Server Messaging System
+CSEN503 — Introduction to Communication Networks (Dr. Amr Saber), Winter 2026
+
+| Member | Part |
+| --- | --- |
+| Seif | WebSocket server + Protocol 1, transport-layer reliability |
+| Yara | Web client (UI, reconnect, no loss/dup), network setup, report editing |
+| Hamza | Database, chat logic, registration, group chat, HTTP server (Protocol 2) |
+| Mahmoud | Server metrics, HTTP client (Protocol 2), latency test, styling, performance evaluation |
+
+<!-- This README is printed as our 3-page design document: bullets only, single-spaced, font 11–12.
+     Each member replaces the TODOs in their own section with short bullets in their own words. -->
+
+## 1. Architecture overview — Yara
+- TODO: 1 laptop server (Java) + 4 iPhones (Safari web client) on one iPhone hotspot
+- TODO: both protocols share one ChatService and one SQLite database
+
+## 2. Network & link layer — Yara
+- TODO: hotspot, DHCP addresses (172.20.10.x), how phones find the server (IP printed at start), ports 8080/8081, firewall
+
+## 3. Transport layer — Seif
+- TODO: TCP underneath WebSocket and HTTP (why TCP: reliable, in-order)
+- TODO: many simultaneous connections (one socket per phone, 4-tuple), thread safety
+- TODO: closed sockets: onClose/onError, safe send, ping/pong heartbeat
+- TODO: reconnect sync with lastSeq
+
+## 4. Application layer protocols
+Shared rules: one message = one line of fields separated by `|`; the free text is always the last field (so it may contain `|`);
+usernames cannot contain `| , #` or spaces; group names start with `#`; text has no newlines (single-line input).
+
+### 4.1 Protocol 1: custom protocol over WebSocket (push) — Seif
+| Direction | Line | Meaning |
+| --- | --- | --- |
+| C→S | `REGISTER\|user\|password` | create account |
+| C→S | `LOGIN\|user\|password\|lastSeq` | log in; server then sends every message with seq > lastSeq |
+| C→S | `MSG\|msgId\|to\|text` | send to a user or `#group` (sender = logged-in user) |
+| C→S | `GROUP\|#name\|user1,user2` | create group (creator added automatically) |
+| S→C | `REGISTER_OK` | |
+| S→C | `LOGIN_OK\|user1,user2,...\|#g1,#g2` | all users, my groups |
+| S→C | `MSG\|seq\|msgId\|from\|to\|time\|text` | a delivered or missed message |
+| S→C | `ACK\|msgId\|seq` | server stored msgId (sent even for a duplicate resend) |
+| S→C | `GROUP_OK\|#name\|members` | group created |
+| S→C | `ERROR\|reason` | any failure |
+- TODO: why push over a persistent connection; how no loss (ACK + outbox resend) and no duplication (msgId) work
+
+### 4.2 Protocol 2: HTTP request/response with polling (pull) — Hamza + Mahmoud
+| Request (POST, body) | Success reply |
+| --- | --- |
+| `/register` `user\|password` | 200 `REGISTER_OK` (409 `ERROR\|...` if taken) |
+| `/login` `user\|password` | 200 `LOGIN_OK\|users\|groups` (401 if wrong) |
+| `/send` `user\|password\|msgId\|to\|text` | 200 `ACK\|msgId\|seq` |
+| `/group` `user\|password\|#name\|members` | 200 `GROUP_OK\|#name\|members` |
+| `/poll` `user\|password\|sinceSeq` | 200, zero or more `MSG\|...` lines, one per line |
+- TODO: client polls every 1 s; HTTP methods + status codes; difference from Protocol 1 (pull vs push, new request each time, headers)
+
+## 5. Additional features — Hamza
+### 5.1 User registration + persistent database
+- TODO: SQLite tables: users(username, password), messages(seq, msg_id UNIQUE, sender, recipient, text, sent_at), group_members(group_name, username)
+- TODO: full history on any device = LOGIN with lastSeq 0
+### 5.2 Group chat
+- TODO: `#name` recipients, membership table, server sends one copy per member
+
+## 6. Server metrics — Mahmoud
+- TODO: what is printed every 5 s and how it is counted
+
+## 7. Performance evaluation — Mahmoud
+- TODO: method: 20 messages × 3 runs, sender times its own copy (one clock)
+| Metric | Case A (avg ms) | Case B (avg ms) | Why |
+| --- | --- | --- | --- |
+| Network conditions: near vs far | | | |
+| Protocols: WebSocket vs HTTP polling | | | |
+| Feature: direct vs group (4 members) | | | |
+
+## 8. How to run
+1. Laptop joins the iPhone hotspot. Open the repo in IntelliJ, run `Main` (working directory = repo root).
+2. Allow Java through the Windows firewall when asked.
+3. Phones open `http://<IP printed by the server>:8080`.
+
+```
+csen503-messaging/
+  server/   Main, WsServer, ChatService, Database, Message, HttpApi, Metrics (Java)
+  client/   index.html, app.js, http.js, perf.js, style.css
+```
