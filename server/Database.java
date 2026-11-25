@@ -130,12 +130,31 @@ public class Database {
         return list;
     }
 
-    public void addGroupMember(String group, String user) {
-        // TODO
+    // Adds one member to a group (a group exists once it has members)
+    public void addGroupMember(String group, String user) {      
+        String sql = "INSERT INTO group_members(group_name, username) VALUES(?, ?)";
+        try (PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setString(1, group);
+            ps.setString(2, user);
+            ps.executeUpdate();
+        } catch (SQLException e) {
+        }
     }
 
+    // display every member of one group
     public List<String> groupMembers(String group) {
-        return new ArrayList<>(); // TODO
+        List<String> members = new ArrayList<>();
+        String sql = "SELECT username FROM group_members WHERE group_name = ? ORDER BY username";
+        try (PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setString(1, group);
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    members.add(rs.getString("username"));
+                }
+            }
+        } catch (SQLException e) {
+        }
+        return members;
     }
 
     public List<String> groupsOf(String user) {
