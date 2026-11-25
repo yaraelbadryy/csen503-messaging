@@ -13,7 +13,9 @@ public class Database {
     private final Connection conn;
 
     public Database(String file) throws SQLException {
-        conn = DriverManager.getConnection("jdbc:sqlite:" + file);          // Create the 3 tables on first run; IF NOT EXISTS keeps old data after a restart
+        conn = DriverManager.getConnection("jdbc:sqlite:" + file);
+        // Create the 3 tables on first run; IF NOT EXISTS keeps old data after a
+        // restart
         try (Statement st = conn.createStatement()) {
             st.executeUpdate("CREATE TABLE IF NOT EXISTS users("
                     + "username TEXT PRIMARY KEY,password TEXT)");
@@ -25,22 +27,33 @@ public class Database {
         }
     }
 
-    /** false if the username already exists. */
+    // creates a user into the database
     public boolean insertUser(String user, String password) {
         String sql = "INSERT INTO users(username, password) VALUES(?,?)";
         try (PreparedStatement ps = conn.prepareStatement(sql)) {
-            ps.setString(1, user);      //fills the 1st ?
-            ps.setString(2, password);      //fills the 2nd ?
+            ps.setString(1, user); // fills the 1st ?
+            ps.setString(2, password); // fills the 2nd ?
             ps.executeUpdate();
             return true;
         } catch (SQLException e) {
-            return false;       //username is the PK, so a taken name fails here
+            return false; // username is the PK, so a taken name fails here
         }
     }
 
-    /** null if no such user. */
+    // Looks up a specific user's saved password
     public String getPassword(String user) {
-        return null; // TODO
+        String sql = "SELECT password FROM users WHERE username = ?";
+        try (PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setString(1, user); // fills the ?
+            try (ResultSet rs = ps.executeQuery()) { // executeQuery reads the rows
+                if (rs.next()) { // a row was found so the user exists
+                    return rs.getString("password");
+                }
+                return null; // no row, so that user doesn't exist
+            }
+        } catch (SQLException e) {
+            return null;
+        }
     }
 
     public List<String> allUsers() {
