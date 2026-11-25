@@ -72,6 +72,7 @@ usernames cannot contain `| , #` or spaces; group names start with `#`; text has
 - One clock: phones' clocks are not synchronised, so the sender times its own copy (send → server stores it → copy comes back); this includes network delay both ways + server and database processing
 - Each case run 3 times; table shows the average of the 3 runs
 - Cases: near (~1 m) vs far (~10 m) from the hotspot (Way 1, chat with self); Way 1 vs Way 2 (chat with self); direct message vs `#team` with all 4 online (Way 1)
+
 | Metric | Case A (avg ms) | Case B (avg ms) | Why |
 | --- | --- | --- | --- |
 | Network conditions: near vs far | | | |
