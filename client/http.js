@@ -13,7 +13,14 @@ const HttpTransport = {
     start(onOpen, onLine) {
         this.onOpen = onOpen;
         this.onLine = onLine;
-        // TODO: this.online = true; onOpen();
+        this.online = true;
+        onOpen();
+    },
+
+    async post(path, body) {
+        const res = await fetch(path, { method: 'POST', body: body });
+        const text = await res.text();
+        return { ok: res.ok, status: res.status, text: text };
     },
 
     send(line) {
