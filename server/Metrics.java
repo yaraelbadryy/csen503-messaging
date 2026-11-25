@@ -16,11 +16,12 @@ public class Metrics {
     private final AtomicLong httpRequests = new AtomicLong();
 
     public void connectionOpened() {
-        // TODO
+        activeConnections.incrementAndGet(); // one more phone connected right now
+        totalConnections.incrementAndGet();  // and one more in the all-time total
     }
 
     public void connectionClosed() {
-        // TODO
+        activeConnections.decrementAndGet(); // that phone left; the total stays the same
     }
 
     public void messageIn(int bytes) {
