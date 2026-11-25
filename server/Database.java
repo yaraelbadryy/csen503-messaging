@@ -108,12 +108,26 @@ public class Database {
         return null;
     }
 
-    /**
-     * Messages with seq > sinceSeq that user sent, received, or that went to one of
-     * user's groups. ORDER BY seq.
-     */
+    // Every message this user may see after sinceSeq, oldest first (offline sync + full history)
     public List<Message> messagesFor(String user, long sinceSeq) {
-        return new ArrayList<>(); // TODO
+        List<Message> list = new ArrayList<>();
+        String sql = "SELECT * FROM messages WHERE seq > ? AND ("
+                + "sender = ? OR recipient = ? "
+                + "OR recipient IN (SELECT group_name FROM group_members WHERE username = ?)) "
+                + "ORDER BY seq";
+        try (PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setLong(1, sinceSeq); // seq > ?
+            ps.setString(2, user);   // sender = ?
+            ps.setString(3, user);   // recipient = ?
+            ps.setString(4, user);   // my groups
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    list.add(toMessage(rs, false)); // already stored, so not "new"
+                }
+            }
+        } catch (SQLException e) {
+        }
+        return list;
     }
 
     public void addGroupMember(String group, String user) {
