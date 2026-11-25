@@ -6,11 +6,13 @@ public class Main {
     public static final int WS_PORT = 8081;   // Protocol 1 (custom over WebSocket)
 
     public static void main(String[] args) throws Exception {
-        // TODO 1: Database db = new Database("chat.db");
-        // TODO 2: ChatService chat = new ChatService(db);
-        // TODO 3: Metrics metrics = new Metrics(); metrics.start();
-        // TODO 4: new HttpApi(HTTP_PORT, chat, metrics).start();
-        // TODO 5: new WsServer(WS_PORT, chat, metrics).start();
+        Database db = new Database("chat.db");      // open (or create) the database file
+        ChatService chat = new ChatService(db);     // chat logic, uses the database
+        Metrics metrics = new Metrics();            // server statistics
+        metrics.start();                            // print stats every 5 seconds
+
+        new HttpApi(HTTP_PORT, chat, metrics).start(); // Way 2 + web page on port 8080
+        new WsServer(WS_PORT, chat, metrics).start();  // Way 1 on port 8081
         // TODO 6: print the laptop's Wi-Fi IP so phones know to open http://<ip>:8080
         //         (hint: loop over NetworkInterface.getNetworkInterfaces(), print IPv4 addresses that are not loopback)
     }
