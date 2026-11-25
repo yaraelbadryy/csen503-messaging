@@ -67,9 +67,20 @@ const HttpTransport = {
     },
 
     async poll() {
-        // TODO: every 1000 ms: POST /poll with body user|pass|since
-        //   each MSG line in the reply -> update this.since from its seq, this.onLine(line)
-        //   fetch fails -> this.online = false
-        //   success after being offline -> this.online = true; this.onOpen()  (re-login, so app.js resends its outbox)
+        try {
+            const res = await this.post('/poll', this.user + '|' + this.pass + '|' + this.since);
+            if (!this.online) {
+                this.online = true;
+                this.onOpen();
+            }
+            res.text.split(/\r?\n/).filter(l => l.startsWith('MSG|')).forEach(l => {
+                const seq = Number(l.split('|')[1]);
+                if (seq > this.since) this.since = seq;
+                this.onLine(l);
+            });
+        } catch (e) {
+            this.online = false;
+        }
+        this.timer = setTimeout(() => this.poll(), 1000);
     },
 };
