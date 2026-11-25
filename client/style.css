@@ -113,5 +113,21 @@ header {
     background: white;
     font-size: 14px;
 }
-/* TODO: message bubbles: mine on the right, others on the left, sender name + time small, "pending" faded */
-/* TODO: selected conversation highlighted */
+.msg {
+    width: fit-content;
+    max-width: 75%;
+    margin: 6px 0;
+    padding: 8px 12px;
+    border-radius: 16px;
+    overflow-wrap: anywhere;
+}
+
+.msg.mine { margin-left: auto; background: #007aff; color: white; }
+.msg.theirs { margin-right: auto; background: #e5e5ea; }
+.msg small { display: block; font-size: 12px; opacity: 0.7; margin-bottom: 2px; }
+.msg.pending { opacity: 0.5; }
+
+#convoList li.active { background: #007aff; color: white; }
+
+#status::before { content: "● "; color: #ff3b30; }
+#status.online::before { color: #34c759; }
