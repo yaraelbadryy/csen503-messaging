@@ -23,13 +23,47 @@ const HttpTransport = {
         return { ok: res.ok, status: res.status, text: text };
     },
 
-    send(line) {
-        // TODO: translate the client line into an HTTP call, then pass every line of the response body to this.onLine:
-        //   REGISTER|u|p       -> POST /register  body u|p
-        //   LOGIN|u|p|lastSeq  -> POST /login     body u|p ; remember user, pass, since = lastSeq; start polling (once)
-        //   MSG|msgId|to|text  -> POST /send      body user|pass|msgId|to|text
-        //   GROUP|#name|list   -> POST /group     body user|pass|#name|list
-        //   network error -> this.online = false (the message stays in app.js's outbox)
+    async send(line) {
+        const parts = line.split('|');
+        const type = parts[0];
+        let path, body;
+
+        if (type === 'REGISTER') {
+            path = '/register';
+            body = parts[1] + '|' + parts[2];
+        } else if (type === 'LOGIN') {
+            this.user = parts[1];
+            this.pass = parts[2];
+            this.since = Number(parts[3]);
+            path = '/login';
+            body = this.user + '|' + this.pass;
+        } else if (type === 'MSG') {
+            path = '/send';
+            body = this.user + '|' + this.pass + '|' + line.slice('MSG|'.length);
+        } else if (type === 'GROUP') {
+            path = '/group';
+            body = this.user + '|' + this.pass + '|' + line.slice('GROUP|'.length);
+        } else {
+            return;
+        }
+
+        try {
+            const res = await this.post(path, body);
+            this.deliver(res);
+            if (type === 'LOGIN' && res.ok) this.startPolling();
+        } catch (e) {
+            this.online = false;
+        }
+    },
+
+    deliver(res) {
+        const lines = res.text.split(/\r?\n/).filter(l => l !== '');
+        if (!res.ok && lines.length === 0) lines.push('ERROR|HTTP ' + res.status);
+        lines.forEach(l => this.onLine(l));
+    },
+
+    startPolling() {
+        if (this.timer === null) this.timer = setTimeout(() => this.poll(), 1000);
     },
 
     async poll() {
