@@ -1,28 +1,60 @@
 <!DOCTYPE html>
-<!-- Owner: Yara. Page layout only; logic is in app.js, styling in style.css. -->
+<!-- Owner: Yara. Page layout only: logic is in app.js, styling in style.css (Mahmoud). -->
 <html lang="en">
 <head>
     <meta charset="UTF-8">
+    <!-- Makes the page fit the phone's screen width instead of looking tiny -->
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>CSEN503 Chat</title>
     <link rel="stylesheet" href="style.css">
 </head>
 <body>
-    <!-- Login view -->
+        <!-- ===== Login screen ===== -->
     <section id="loginView">
-        <!-- TODO: username input, password input,
-                   protocol <select id="protocol"> with options "ws" (WebSocket, custom) and "http" (HTTP polling),
-                   Register button, Login button, an error line -->
-    </section>
+        <h1>CSEN503 Chat</h1>
+        <input id="username" placeholder="Username" autocomplete="off">
+        <input id="password" type="password" placeholder="Password">
 
-    <!-- Chat view (hidden until logged in) -->
+        <!-- Which application-layer protocol to use -->
+        <select id="protocol">
+            <option value="ws">Way 1: WebSocket (custom protocol)</option>
+            <option value="http">Way 2: HTTP polling</option>
+        </select>
+
+        <button id="registerBtn">Register</button>
+        <button id="loginBtn">Login</button>
+        <p id="loginError"></p>
+    </section>
+        <!-- ===== Chat screen (hidden until logged in) ===== -->
     <section id="chatView" hidden>
-        <!-- TODO: header with my name + online/offline status -->
-        <!-- TODO: conversation list (users + groups) and a "New group" button -->
-        <!-- TODO: chat log of the open conversation, text input (single line) + Send button -->
-        <!-- TODO (Mahmoud's area): "Run latency test" button + <div id="perfResult"></div> -->
+        <header>
+            <span id="myName"></span>
+            <span id="status">offline</span>
+        </header>
+
+        <!-- List of people and groups; tapping one opens its chat -->
+        <div id="convoPanel">
+            <ul id="convoList"></ul>
+            <button id="newGroupBtn">New group</button>
+        </div>
+
+        <!-- The open chat: its title, its messages, and the box to type in -->
+        <div id="chatPanel">
+            <h2 id="chatTitle">Pick a chat</h2>
+            <div id="chatLog"></div>
+            <form id="sendForm">
+                <input id="messageInput" placeholder="Type a message" autocomplete="off">
+                <button type="submit">Send</button>
+            </form>
+        </div>
+                <!-- Latency test (Mahmoud's perf.js) for the performance measurements -->
+        <div id="perfPanel">
+            <button id="perfBtn">Run latency test</button>
+            <div id="perfResult"></div>
+        </div>
     </section>
 
+    <!-- Order matters: app.js uses things defined in http.js and perf.js -->
     <script src="http.js"></script>
     <script src="perf.js"></script>
     <script src="app.js"></script>
