@@ -18,12 +18,13 @@ public class WsServer extends WebSocketServer {
         super(new InetSocketAddress(port));
         this.chat = chat;
         this.metrics = metrics;
-        // TODO: setConnectionLostTimeout(10); // ping/pong heartbeat: detects phones that vanish without closing (airplane mode)
+        setConnectionLostTimeout(10); // heartbeat: ping every 10 s, drop phones that stop answering
     }
 
     @Override
     public void onOpen(WebSocket conn, ClientHandshake handshake) {
-        // TODO: metrics.connectionOpened();
+        metrics.connectionOpened(); // statistics: one more active connection
+        System.out.println("Phone connected: " + conn.getRemoteSocketAddress());
     }
 
     @Override
@@ -55,7 +56,9 @@ public class WsServer extends WebSocketServer {
 
     @Override
     public void onError(WebSocket conn, Exception ex) {
-        // TODO: print the error only; never stop the server because of one client
+        System.out.println("WebSocket error"
+                + (conn != null ? " from " + conn.getRemoteSocketAddress() : "") + ": " + ex);
+        ex.printStackTrace();
     }
 
     @Override
