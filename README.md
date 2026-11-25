@@ -61,10 +61,17 @@ usernames cannot contain `| , #` or spaces; group names start with `#`; text has
 - TODO: `#name` recipients, membership table, server sends one copy per member
 
 ## 6. Server metrics — Mahmoud
-- TODO: what is printed every 5 s and how it is counted
+- Every 5 s the server prints one line: `[METRICS] connected | total | msg/s in, out | KB/s in, out | HTTP req/s`
+- Connections: WsServer calls `connectionOpened()` / `connectionClosed()` when a phone's WebSocket (TCP) connection opens or closes; `connected` = open now, `total` = since server start
+- Throughput: every line received or sent is counted with its size in bytes; rate = count in the interval ÷ 5 s (KB/s = bytes ÷ 1024 ÷ 5); HttpApi counts every Way 2 request
+- Thread safety: each connection runs on its own thread, so all counters are `AtomicInteger`/`AtomicLong`; per-interval counters are read and reset in one atomic step (`getAndSet(0)`) so no message is missed
+- A `ScheduledExecutorService` prints on its own background thread, so printing never blocks serving phones
 
 ## 7. Performance evaluation — Mahmoud
-- TODO: method: 20 messages × 3 runs, sender times its own copy (one clock)
+- Tool: "Run latency test" button (perf.js) sends 20 messages, 300 ms apart, to the open chat
+- One clock: phones' clocks are not synchronised, so the sender times its own copy (send → server stores it → copy comes back); this includes network delay both ways + server and database processing
+- Each case run 3 times; table shows the average of the 3 runs
+- Cases: near (~1 m) vs far (~10 m) from the hotspot (Way 1, chat with self); Way 1 vs Way 2 (chat with self); direct message vs `#team` with all 4 online (Way 1)
 | Metric | Case A (avg ms) | Case B (avg ms) | Why |
 | --- | --- | --- | --- |
 | Network conditions: near vs far | | | |
