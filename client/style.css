@@ -38,6 +38,80 @@ button {
 }
 
 #loginError { color: #d00; min-height: 1em; }
-/* TODO: chat view: header (name + online/offline dot), conversation list, log area that scrolls, input bar at the bottom */
+#chatView {
+    display: flex;
+    flex-direction: column;
+    height: 100vh;
+    height: 100dvh;
+}
+
+header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 12px 16px;
+    background: #007aff;
+    color: white;
+    font-weight: 600;
+}
+
+#status { font-size: 14px; font-weight: normal; }
+
+#convoPanel {
+    display: flex;
+    gap: 8px;
+    padding: 8px;
+    overflow-x: auto;
+    background: white;
+    border-bottom: 1px solid #ddd;
+}
+
+#convoList {
+    display: flex;
+    gap: 8px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+#convoList li {
+    padding: 8px 12px;
+    border-radius: 16px;
+    background: #e5e5ea;
+    white-space: nowrap;
+    cursor: pointer;
+}
+
+#newGroupBtn { white-space: nowrap; }
+
+#chatPanel {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+}
+
+#chatTitle { margin: 0; padding: 8px 16px; font-size: 18px; }
+
+#chatLog { flex: 1; overflow-y: auto; padding: 8px 16px; }
+
+#sendForm {
+    display: flex;
+    gap: 8px;
+    padding: 8px;
+    background: white;
+    border-top: 1px solid #ddd;
+}
+
+#messageInput { flex: 1; padding: 10px; border: 1px solid #ccc; border-radius: 20px; }
+
+#perfPanel {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px;
+    background: white;
+    font-size: 14px;
+}
 /* TODO: message bubbles: mine on the right, others on the left, sender name + time small, "pending" faded */
 /* TODO: selected conversation highlighted */
