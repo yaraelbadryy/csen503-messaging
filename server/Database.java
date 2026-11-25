@@ -56,8 +56,8 @@ public class Database {
         }
     }
 
+    // Every registered username, alphabetical (sent to phones in LOGIN_OK)
     public List<String> allUsers() {
-        // Every registered username, alphabetical (sent to phones in LOGIN_OK)
         List<String> users = new ArrayList<>();
         String sql = "SELECT username FROM users ORDER BY username";
         try (PreparedStatement ps = conn.prepareStatement(sql);
@@ -71,12 +71,41 @@ public class Database {
         return users;
     }
 
-    /**
-     * Inserts once. If msg_id already exists, returns the stored row with isNew =
-     * false.
-     */
+        // Turns the current row of a ResultSet into a Message object
+    private Message toMessage(ResultSet rs, boolean isNew) throws SQLException {
+        return new Message(rs.getLong("seq"), rs.getString("msg_id"), rs.getString("sender"),
+                rs.getString("recipient"), rs.getLong("sent_at"), rs.getString("text"), isNew);
+    }
+
+    
     public Message insertMessage(String msgId, String from, String to, String text, long time) {
-        return null; // TODO
+                // 1. Try to save it. msg_id is UNIQUE, so a resend of the same message fails here.
+        boolean isNew;
+        String insert = "INSERT INTO messages(msg_id, sender, recipient, text, sent_at) VALUES(?, ?, ?, ?, ?)";
+        try (PreparedStatement ps = conn.prepareStatement(insert)) {
+            ps.setString(1, msgId);
+            ps.setString(2, from);
+            ps.setString(3, to);
+            ps.setString(4, text);
+            ps.setLong(5, time);
+            ps.executeUpdate();
+            isNew = true;
+        } catch (SQLException e) {
+            isNew = false; // already saved before: duplicate
+        }
+
+        // 2. Read the stored row back (to get its seq), whether it's new or a duplicate
+        String select = "SELECT * FROM messages WHERE msg_id = ?";
+        try (PreparedStatement ps = conn.prepareStatement(select)) {
+            ps.setString(1, msgId);
+            try (ResultSet rs = ps.executeQuery()) {
+                if (rs.next()) {
+                    return toMessage(rs, isNew);
+                }
+            }
+        } catch (SQLException e) {
+        }
+        return null;
     }
 
     /**
