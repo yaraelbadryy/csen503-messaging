@@ -21,6 +21,7 @@ public class Message {
 
     /** Wire format used by BOTH protocols: MSG|seq|msgId|from|to|time|text */
     public String toLine() {
-        return ""; // TODO
+               // Text goes LAST so it may contain '|' without breaking the format
+        return "MSG|" + seq + "|" + msgId + "|" + from + "|" + to + "|" + time + "|" + text;
     }
 }
