@@ -1,15 +1,13 @@
-import org.java_websocket.WebSocket;
-import org.java_websocket.handshake.ClientHandshake;
-import org.java_websocket.server.WebSocketServer;
-
 import java.net.InetSocketAddress;
+import java.nio.charset.StandardCharsets;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
-// Owner: Seif
-// Protocol 1: our custom text protocol, carried over WebSocket (one persistent TCP connection per phone).
-// Exact message formats: README section 4.1. Text is always the LAST field, so split with a limit.
+import org.java_websocket.WebSocket;
+import org.java_websocket.handshake.ClientHandshake;
+import org.java_websocket.server.WebSocketServer;
+
 public class WsServer extends WebSocketServer {
     private final ChatService chat;
     private final Metrics metrics;
@@ -64,9 +62,12 @@ public class WsServer extends WebSocketServer {
     public void onStart() {
         System.out.println("WebSocket server listening on port " + getPort());
     }
-
-    /** Sends one line to one socket. A closed socket must not throw into the caller. */
-    private void send(WebSocket conn, String line) {
-        // TODO: try { conn.send(line); metrics.messageOut(bytes); } catch (Exception e) { /* socket already closed: ignore */ }
+      private void send(WebSocket conn, String line) {
+        try {
+            conn.send(line);
+            metrics.messageOut(line.getBytes(StandardCharsets.UTF_8).length); 
+        } catch (Exception e) {
+    
+        }
     }
 }
