@@ -57,7 +57,18 @@ public class Database {
     }
 
     public List<String> allUsers() {
-        return new ArrayList<>(); // TODO
+        // Every registered username, alphabetical (sent to phones in LOGIN_OK)
+        List<String> users = new ArrayList<>();
+        String sql = "SELECT username FROM users ORDER BY username";
+        try (PreparedStatement ps = conn.prepareStatement(sql);
+                ResultSet rs = ps.executeQuery()) {
+            while (rs.next()) { // one loop per row
+                users.add(rs.getString("username"));
+            }
+        } catch (SQLException e) {
+            // on error, return whatever we collected (empty list)
+        }
+        return users;
     }
 
     /**
