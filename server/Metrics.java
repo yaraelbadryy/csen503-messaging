@@ -25,15 +25,17 @@ public class Metrics {
     }
 
     public void messageIn(int bytes) {
-        // TODO
+        msgsIn.incrementAndGet();  // one more message received
+        bytesIn.addAndGet(bytes);  // add its size to the received bytes
     }
 
     public void messageOut(int bytes) {
-        // TODO
+        msgsOut.incrementAndGet(); // one more message sent
+        bytesOut.addAndGet(bytes); // add its size to the sent bytes
     }
 
     public void httpRequest() {
-        // TODO
+        httpRequests.incrementAndGet(); // one more Way 2 request
     }
 
     /** Starts a background timer that prints one stats line every INTERVAL_SECONDS. */
