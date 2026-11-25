@@ -6,21 +6,42 @@
 // 1-to-1 test: open the chat with yourself. Group test: open #team.
 
 const Perf = {
-    sentAt: new Map(),   // msgId -> performance.now() when sent
-    results: [],         // latencies in ms
+    sentAt: new Map(),
+    results: [],
     expected: 0,
 
     run(n = 20) {
-        // TODO: reset sentAt/results; expected = n;
-        //       every 300 ms: id = sendChat(state.current, `perf ${i}`); this.sentAt.set(id, performance.now());
+        if (!state.current) {
+            document.getElementById('perfResult').textContent = 'Open a chat first';
+            return;
+        }
+        this.sentAt.clear();
+        this.results = [];
+        this.expected = n;
+        document.getElementById('perfResult').textContent = 'Running...';
+        for (let i = 0; i < n; i++) {
+            setTimeout(() => {
+                const id = sendChat(state.current, 'perf ' + i);
+                this.sentAt.set(id, performance.now());
+            }, i * 300);
+        }
     },
 
-    /** Called by app.js for every NEW message received. */
     onMessage(msg) {
-        // TODO: if sentAt has msg.msgId: results.push(now - sentAt); when results.length === expected -> showResult()
+        if (!this.sentAt.has(msg.msgId)) return;
+        this.results.push(performance.now() - this.sentAt.get(msg.msgId));
+        this.sentAt.delete(msg.msgId);
+        if (this.results.length === this.expected) this.showResult();
     },
 
     showResult() {
-        // TODO: write average / min / max (ms) and the protocol used into #perfResult
+        const avg = this.results.reduce((a, b) => a + b, 0) / this.results.length;
+        const min = Math.min(...this.results);
+        const max = Math.max(...this.results);
+        const way = transport === HttpTransport ? 'Way 2 (HTTP)' : 'Way 1 (WebSocket)';
+        document.getElementById('perfResult').textContent =
+            way + ': avg ' + avg.toFixed(1) + ' ms, min ' + min.toFixed(1) + ' ms, max ' + max.toFixed(1) + ' ms';
     },
 };
+
+document.getElementById('perfBtn').addEventListener('click', () => Perf.run());
