@@ -71,15 +71,15 @@ public class Database {
         return users;
     }
 
-        // Turns the current row of a ResultSet into a Message object
+    // Turns the current row of a ResultSet into a Message object
     private Message toMessage(ResultSet rs, boolean isNew) throws SQLException {
         return new Message(rs.getLong("seq"), rs.getString("msg_id"), rs.getString("sender"),
                 rs.getString("recipient"), rs.getLong("sent_at"), rs.getString("text"), isNew);
     }
 
-    
     public Message insertMessage(String msgId, String from, String to, String text, long time) {
-                // 1. Try to save it. msg_id is UNIQUE, so a resend of the same message fails here.
+        // 1. Try to save it. msg_id is UNIQUE, so a resend of the same message fails
+        // here.
         boolean isNew;
         String insert = "INSERT INTO messages(msg_id, sender, recipient, text, sent_at) VALUES(?, ?, ?, ?, ?)";
         try (PreparedStatement ps = conn.prepareStatement(insert)) {
@@ -108,7 +108,8 @@ public class Database {
         return null;
     }
 
-    // Every message this user may see after sinceSeq, oldest first (offline sync + full history)
+    // Every message this user may see after sinceSeq, oldest first (offline sync +
+    // full history)
     public List<Message> messagesFor(String user, long sinceSeq) {
         List<Message> list = new ArrayList<>();
         String sql = "SELECT * FROM messages WHERE seq > ? AND ("
@@ -117,9 +118,9 @@ public class Database {
                 + "ORDER BY seq";
         try (PreparedStatement ps = conn.prepareStatement(sql)) {
             ps.setLong(1, sinceSeq); // seq > ?
-            ps.setString(2, user);   // sender = ?
-            ps.setString(3, user);   // recipient = ?
-            ps.setString(4, user);   // my groups
+            ps.setString(2, user); // sender = ?
+            ps.setString(3, user); // recipient = ?
+            ps.setString(4, user); // my groups
             try (ResultSet rs = ps.executeQuery()) {
                 while (rs.next()) {
                     list.add(toMessage(rs, false)); // already stored, so not "new"
@@ -131,7 +132,7 @@ public class Database {
     }
 
     // Adds one member to a group (a group exists once it has members)
-    public void addGroupMember(String group, String user) {      
+    public void addGroupMember(String group, String user) {
         String sql = "INSERT INTO group_members(group_name, username) VALUES(?, ?)";
         try (PreparedStatement ps = conn.prepareStatement(sql)) {
             ps.setString(1, group);
@@ -141,7 +142,7 @@ public class Database {
         }
     }
 
-    // display every member of one group
+    // Display every member of one group
     public List<String> groupMembers(String group) {
         List<String> members = new ArrayList<>();
         String sql = "SELECT username FROM group_members WHERE group_name = ? ORDER BY username";
@@ -157,7 +158,19 @@ public class Database {
         return members;
     }
 
+    // Every group this user is a member of
     public List<String> groupsOf(String user) {
-        return new ArrayList<>(); // TODO
+        List<String> groups = new ArrayList<>();
+        String sql = "SELECT group_name FROM group_members WHERE username = ? ORDER BY group_name";
+        try (PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setString(1, user);
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    groups.add(rs.getString("group_name"));
+                }
+            }
+        } catch (SQLException e) {
+        }
+        return groups;
     }
 }
