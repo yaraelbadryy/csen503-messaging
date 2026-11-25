@@ -1,5 +1,7 @@
 import java.sql.Connection;
 import java.sql.DriverManager;
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
 import java.util.ArrayList;
@@ -25,7 +27,15 @@ public class Database {
 
     /** false if the username already exists. */
     public boolean insertUser(String user, String password) {
-        return false; // TODO
+        String sql = "INSERT INTO users(username, password) VALUES(?,?)";
+        try (PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setString(1, user);      //fills the 1st ?
+            ps.setString(2, password);      //fills the 2nd ?
+            ps.executeUpdate();
+            return true;
+        } catch (SQLException e) {
+            return false;       //username is the PK, so a taken name fails here
+        }
     }
 
     /** null if no such user. */
