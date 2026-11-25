@@ -1,5 +1,9 @@
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.TimeUnit;
+
 
 // Owner: Mahmoud
 // Live server statistics for monitoring and debugging, printed to the console every 5 seconds.
@@ -16,32 +20,44 @@ public class Metrics {
     private final AtomicLong httpRequests = new AtomicLong();
 
     public void connectionOpened() {
-        activeConnections.incrementAndGet(); // one more phone connected right now
-        totalConnections.incrementAndGet();  // and one more in the all-time total
+        activeConnections.incrementAndGet();
+        totalConnections.incrementAndGet();
     }
 
     public void connectionClosed() {
-        activeConnections.decrementAndGet(); // that phone left; the total stays the same
+        activeConnections.decrementAndGet();
     }
 
     public void messageIn(int bytes) {
-        msgsIn.incrementAndGet();  // one more message received
-        bytesIn.addAndGet(bytes);  // add its size to the received bytes
+        msgsIn.incrementAndGet();
+        bytesIn.addAndGet(bytes);
     }
 
     public void messageOut(int bytes) {
-        msgsOut.incrementAndGet(); // one more message sent
-        bytesOut.addAndGet(bytes); // add its size to the sent bytes
+        msgsOut.incrementAndGet();
+        bytesOut.addAndGet(bytes);
     }
 
     public void httpRequest() {
-        httpRequests.incrementAndGet(); // one more Way 2 request
+        httpRequests.incrementAndGet();
     }
 
     /** Starts a background timer that prints one stats line every INTERVAL_SECONDS. */
     public void start() {
-        // TODO: ScheduledExecutorService, scheduleAtFixedRate(...):
-        //   print active connections, total connections, msgs/s in and out, KB/s in and out, HTTP requests/s
-        //   then reset the per-interval counters (getAndSet(0))
+        ScheduledExecutorService timer = Executors.newSingleThreadScheduledExecutor();
+        timer.scheduleAtFixedRate(this::printStats, INTERVAL_SECONDS, INTERVAL_SECONDS, TimeUnit.SECONDS);
+    }
+
+    private void printStats() {
+        double secs = INTERVAL_SECONDS;
+        double msgsInPerSec  = msgsIn.getAndSet(0) / secs;
+        double msgsOutPerSec = msgsOut.getAndSet(0) / secs;
+        double kbInPerSec    = bytesIn.getAndSet(0) / 1024.0 / secs;
+        double kbOutPerSec   = bytesOut.getAndSet(0) / 1024.0 / secs;
+        double httpPerSec    = httpRequests.getAndSet(0) / secs;
+
+        System.out.printf("[METRICS] connected=%d total=%d | msg/s in=%.1f out=%.1f | KB/s in=%.2f out=%.2f | HTTP req/s=%.1f%n",
+                activeConnections.get(), totalConnections.get(),
+                msgsInPerSec, msgsOutPerSec, kbInPerSec, kbOutPerSec, httpPerSec);
     }
 }
