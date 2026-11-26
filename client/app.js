@@ -67,10 +67,12 @@ function onLine(line) {
         handleLoginOk(line);
     } else if (type === 'MSG') {
         handleMsg(line);
+    } else if (type === 'ACK') {
+        handleAck(line);
     } else if (type === 'ERROR') {
         showError(line.split('|')[1]);
     }
-    // MSG, ACK and GROUP_OK are added in the next steps
+    // GROUP_OK is added in the next step
 }
 
 // LOGIN_OK|user1,user2,...|#g1,#g2
@@ -83,6 +85,7 @@ function handleLoginOk(line) {
     $('chatView').hidden = false;
     $('myName').textContent = state.me;
     renderConvos();
+        for (const line of state.outbox.values()) transport.send(line);   // resend everything still waiting
 }
 // ===== Login screen buttons =====
 function startSession(action) {
@@ -182,4 +185,30 @@ function renderLog() {
 // Saved messages are ordered by seq; pending ones (no seq yet) go last
 function sortKey(m) {
     return m.pending ? Number.MAX_SAFE_INTEGER : m.seq;
+}
+// ===== Sending =====
+
+// Sends a chat message to a user or #group. Returns its msgId (Mahmoud's perf.js uses this).
+function sendChat(to, text) {
+    const msgId = `${state.me}-${Date.now()}-${counter++}`;
+    const line = `MSG|${msgId}|${to}|${text}`;
+
+    state.outbox.set(msgId, line);    // into the waiting box until the server ACKs it
+    state.messages.set(msgId, { msgId: msgId, from: state.me, to: to, text: text, pending: true }); // show it now, as pending
+    transport.send(line);
+    renderLog();
+    return msgId;
+}
+// Send button (or Enter key) in the chat screen
+$('sendForm').onsubmit = (e) => {
+    e.preventDefault();                       // stop the browser from reloading the page
+    const text = $('messageInput').value.trim();
+    if (text === '' || state.current === null) return;   // nothing typed, or no chat open
+    sendChat(state.current, text);
+    $('messageInput').value = '';             // clear the box
+};
+// ACK|msgId|seq : the server saved my message
+function handleAck(line) {
+    const f = line.split('|');
+    state.outbox.delete(f[1]);    // out of the waiting box: it will not be resent
 }
