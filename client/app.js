@@ -1,75 +1,126 @@
 // Owner: Yara
-// Client logic: login, conversations, distinct chat logs, WebSocket transport, auto-reconnect, no loss, no duplicates.
-// app.js only speaks protocol LINES (README section 4.1). Both transports share one interface:
-//   transport.start(onOpen, onLine)  -> connect; call onOpen() when ready, onLine(line) for each line from the server
-//   transport.send(line)             -> send one client line (returns nothing; may silently fail when offline)
+// Client logic: login, chat list, chat logs, Way 1 (WebSocket), auto-reconnect, no lost or repeated messages.
+// app.js only speaks protocol LINES (TEAM_CONTRACT sections 5 and 10).
 
 const state = {
-    me: null, pass: null,
-    action: 'login',        // 'register' or 'login' (what to send when the connection opens)
-    lastSeq: 0,             // highest seq received; sent in LOGIN so the server sends only what we missed
-    messages: new Map(),    // msgId -> message object; the Map makes duplicates impossible
-    outbox: new Map(),      // msgId -> line, sent but not yet ACKed; resent after every (re)login
-    convos: new Set(),      // usernames and #groups shown in the conversation list
-    current: null,          // open conversation
+    me: null,               // my username
+    pass: null,             // my password (sent again on every reconnect)
+    action: 'login',        // what to send when the connection opens: 'register' or 'login'
+    lastSeq: 0,             // highest seq I have; sent in LOGIN so the server sends only what I missed
+    messages: new Map(),    // msgId -> message; a Map can't hold the same msgId twice
+    outbox: new Map(),      // msgId -> line: my "waiting box" of messages not yet ACKed
+    convos: new Set(),      // names in the chat list (users and #groups)
+    current: null,          // the chat that is open now
 };
-let transport = null;
-let counter = 0;
+let transport = null;       // WsTransport (Way 1) or HttpTransport (Way 2, Mahmoud's)
+let counter = 0;            // makes each msgId unique
 
-// ---------- Protocol 1 transport: WebSocket ----------
+// Short way to find an element by its id, e.g. $('username')
+const $ = (id) => document.getElementById(id);
+// ===== Way 1: WebSocket transport =====
 const WsTransport = {
-    ws: null, onOpen: null, onLine: null,
+    ws: null,        // the WebSocket connection
+    onOpen: null,    // function to call when connected
+    onLine: null,    // function to call for every line from the server
+
     start(onOpen, onLine) {
         this.onOpen = onOpen;
         this.onLine = onLine;
         this.connect();
     },
+
     connect() {
-        // TODO: this.ws = new WebSocket(`ws://${location.hostname}:8081`);
-        //       onopen -> show "online", this.onOpen()
-        //       onmessage -> this.onLine(e.data)
-        //       onclose -> show "offline", setTimeout(() => this.connect(), 1000)   // auto-reconnect, no manual refresh
+        if (this.ws !== null && this.ws.readyState !== WebSocket.CLOSED) return; // already connecting or connected
+        const host = location.hostname || 'localhost';
+        this.ws = new WebSocket(`ws://${host}:8081`);
+        this.ws.onopen = () => { setStatus(true); this.onOpen(); };
+        this.ws.onmessage = (e) => this.onLine(e.data);
+        this.ws.onclose = () => {
+            setStatus(false);
+            setTimeout(() => this.connect(), 1000);   // redial after 1 second: no manual refresh needed
+        };
     },
+
     send(line) {
-        // TODO: send only if this.ws is OPEN (otherwise the message just waits in state.outbox)
+        if (this.ws !== null && this.ws.readyState === WebSocket.OPEN) this.ws.send(line);
+        // if not connected, the message just stays in state.outbox and is resent after reconnecting
     },
 };
+// ===== Protocol logic =====
 
-// ---------- protocol logic ----------
+// Called every time the connection opens: the first time AND after every reconnect
 function onOpen() {
-    // TODO: send REGISTER|me|pass   or   LOGIN|me|pass|lastSeq   depending on state.action
+    if (state.action === 'register') {
+        transport.send(`REGISTER|${state.me}|${state.pass}`);
+    } else {
+        transport.send(`LOGIN|${state.me}|${state.pass}|${state.lastSeq}`);
+    }
 }
 
+// Called for every line the server sends
 function onLine(line) {
-    // TODO: switch on the type (text before the first '|'):
-    //   REGISTER_OK -> state.action = 'login'; send LOGIN
-    //   LOGIN_OK|users|groups -> show chat view, fill state.convos, resend every line in state.outbox
-    //   MSG|seq|msgId|from|to|time|text -> parse (split with limit 7); if new msgId: store it, update lastSeq,
-    //        add an unknown user/#group to convos, call Perf.onMessage(msg), render()
-    //   ACK|msgId|seq -> state.outbox.delete(msgId); mark it sent; render()
-    //   GROUP_OK|#name|members -> add to convos, open it
-    //   ERROR|reason -> show the reason
+    const type = line.split('|')[0];     // the word before the first |
+    if (type === 'REGISTER_OK') {
+        state.action = 'login';
+        onOpen();                        // account created: now log in with it
+    } else if (type === 'LOGIN_OK') {
+        handleLoginOk(line);
+    } else if (type === 'ERROR') {
+        showError(line.split('|')[1]);
+    }
+    // MSG, ACK and GROUP_OK are added in the next steps
 }
 
-/** Sends a chat message to a user or #group. Returns its msgId (perf.js uses this). */
-function sendChat(to, text) {
-    // TODO: msgId = `${state.me}-${Date.now()}-${counter++}`; line = `MSG|${msgId}|${to}|${text}`;
-    //       state.outbox.set(msgId, line); show it as "pending"; transport.send(line); return msgId;
+// LOGIN_OK|user1,user2,...|#g1,#g2
+function handleLoginOk(line) {
+    const parts = line.split('|');
+    for (const name of (parts[1] + ',' + parts[2]).split(',')) {
+        if (name !== '') state.convos.add(name);
+    }
+    $('loginView').hidden = true;        // switch screens
+    $('chatView').hidden = false;
+    $('myName').textContent = state.me;
+    renderConvos();
+}
+// ===== Login screen buttons =====
+function startSession(action) {
+    state.me = $('username').value.trim();
+    state.pass = $('password').value;
+    state.action = action;
+    if (state.me === '' || state.pass === '') {
+        showError('Enter a username and password');
+        return;
+    }
+    if (transport === null) {
+        // first try: pick Way 1 or Way 2 from the dropdown and connect
+        transport = ($('protocol').value === 'http') ? HttpTransport : WsTransport;
+        transport.start(onOpen, onLine);
+    } else {
+        onOpen();   // already connected (e.g. after a wrong password): just try again
+    }
 }
 
-function render() {
-    // TODO: conversation list + the log of state.current only:
-    //   user X: messages between me and X;  group #G: messages with to === '#G';  sort by seq, pending ones last
+$('registerBtn').onclick = () => startSession('register');
+$('loginBtn').onclick = () => startSession('login');
+// ===== Screen helpers =====
+function setStatus(online) {
+    $('status').textContent = online ? 'online' : 'offline';
 }
 
-function createGroup() {
-    // TODO: ask for a name (must start with #) and members (comma separated) -> transport.send(`GROUP|${name}|${members}`)
+function showError(reason) {
+    if ($('chatView').hidden) $('loginError').textContent = reason;  // on the login screen
+    else alert(reason);                                               // on the chat screen
 }
 
-// TODO: Register / Login buttons: read inputs, set state.me/pass/action,
-//       transport = (protocol select === 'http') ? HttpTransport : WsTransport; transport.start(onOpen, onLine)
-
-// iPhone Safari closes sockets when the page is in the background: reconnect as soon as it is visible again.
-document.addEventListener('visibilitychange', () => {
-    // TODO: if visible and using WebSocket and the socket is not OPEN -> WsTransport.connect()
-});
+// Fills the chat list; tapping a name opens that chat
+function renderConvos() {
+    const list = $('convoList');
+    list.innerHTML = '';
+    for (const name of state.convos) {
+        const li = document.createElement('li');
+        li.textContent = name;
+        if (name === state.current) li.className = 'selected';
+        li.onclick = () => { state.current = name; renderConvos(); };
+        list.appendChild(li);
+    }
+}
