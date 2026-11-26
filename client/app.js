@@ -65,6 +65,8 @@ function onLine(line) {
         onOpen();                        // account created: now log in with it
     } else if (type === 'LOGIN_OK') {
         handleLoginOk(line);
+    } else if (type === 'MSG') {
+        handleMsg(line);
     } else if (type === 'ERROR') {
         showError(line.split('|')[1]);
     }
@@ -120,7 +122,64 @@ function renderConvos() {
         const li = document.createElement('li');
         li.textContent = name;
         if (name === state.current) li.className = 'selected';
-        li.onclick = () => { state.current = name; renderConvos(); };
+        li.onclick = () => { state.current = name; renderConvos(); renderLog(); };
         list.appendChild(li);
     }
+}
+// ===== Reading messages =====
+
+// Splits a line into exactly `count` fields. The text is the LAST field and may itself contain '|',
+// so everything after the first (count - 1) bars is glued back together.
+function splitFields(line, count) {
+    const parts = line.split('|');
+    return parts.slice(0, count - 1).concat(parts.slice(count - 1).join('|'));
+}
+
+// Which chat a message belongs to: the #group, or the other person in a 1-to-1 chat
+function chatNameOf(msg) {
+    if (msg.to.startsWith('#')) return msg.to;
+    return (msg.from === state.me) ? msg.to : msg.from;
+}
+// MSG|seq|msgId|from|to|time|text
+function handleMsg(line) {
+    const f = splitFields(line, 7);
+    const msg = { seq: Number(f[1]), msgId: f[2], from: f[3], to: f[4], time: Number(f[5]), text: f[6] };
+
+    // remember the highest seq, so after a reconnect we only ask for newer messages
+    if (msg.seq > state.lastSeq) state.lastSeq = msg.seq;
+
+    // duplicate check: already shown -> ignore
+    // (a "pending" copy is my own message still waiting; the server's copy replaces it: see Step 11)
+    const old = state.messages.get(msg.msgId);
+    if (old !== undefined && !old.pending) return;
+
+    state.messages.set(msg.msgId, msg);
+    state.convos.add(chatNameOf(msg));      // a new person or group appears in the list automatically
+    Perf.onMessage(msg);                    // Mahmoud's latency test (contract section 10)
+    renderConvos();
+    renderLog();
+}
+// Shows only the messages of the open chat, oldest first, my waiting messages last
+function renderLog() {
+    const log = $('chatLog');
+    log.innerHTML = '';
+    if (state.current === null) return;
+    $('chatTitle').textContent = state.current;
+
+    const list = [...state.messages.values()].filter(m => chatNameOf(m) === state.current);
+    list.sort((a, b) => sortKey(a) - sortKey(b));
+
+    for (const m of list) {
+        const div = document.createElement('div');
+        div.className = (m.from === state.me) ? 'msg mine' : 'msg';
+        if (m.pending) div.className += ' pending';
+        div.textContent = `${m.from}: ${m.text}`;
+        log.appendChild(div);
+    }
+    log.scrollTop = log.scrollHeight;     // scroll to the newest message
+}
+
+// Saved messages are ordered by seq; pending ones (no seq yet) go last
+function sortKey(m) {
+    return m.pending ? Number.MAX_SAFE_INTEGER : m.seq;
 }
