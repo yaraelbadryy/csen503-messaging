@@ -27,7 +27,7 @@ public class HttpApi {
         server.createContext("/login", this::login);
         server.createContext("/send", this::send);
         server.createContext("/group", this::group);
-        // TODO: server.createContext("/poll", ...);      body user|password|sinceSeq -> 200, one MSG line per message, '\n' between
+        server.createContext("/poll", this::poll);
     }
 
     public void start() {
@@ -43,6 +43,25 @@ public class HttpApi {
         if (chat.login(user, pass)) return true;
         reply(ex, 401, "ERROR|wrong username or password");
         return false;
+    }
+
+        // POST /poll   body: user|password|sinceSeq   ->  200 + one MSG line per new message
+    // Each phone asks this every second: "anything after message number X?"
+    private void poll(HttpExchange ex) throws IOException {
+        String[] f = fields(ex, 3);                           // user, password, sinceSeq
+        if (f == null || !loggedIn(ex, f[0], f[1])) return;
+        long since;
+        try {
+            since = Long.parseLong(f[2].trim());              // "41" (text) -> 41 (number)
+        } catch (NumberFormatException e) {
+            reply(ex, 400, "ERROR|sinceSeq must be a number");
+            return;
+        }
+        StringBuilder lines = new StringBuilder();
+        for (Message m : chat.history(f[0], since)) {         // everything newer that this user may see
+            lines.append(m.toLine()).append('\n');            // one MSG line per message
+        }
+        reply(ex, 200, lines.toString());                     // empty = nothing new
     }
 
         // POST /group   body: user|password|#name|member1,member2   ->  200 GROUP_OK|#name|members
