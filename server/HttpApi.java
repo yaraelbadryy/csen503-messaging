@@ -23,7 +23,7 @@ public class HttpApi {
         server.setExecutor(Executors.newFixedThreadPool(8)); // handle several phones at the same time
         // TODO: server.createContext("/", this::serveFile);
         server.createContext("/register", this::register); // requests to /register run register()
-        // TODO: server.createContext("/login", ...);     body user|password          -> 200 LOGIN_OK|users|groups | 401 ERROR|...
+        server.createContext("/login", this::login);
         // TODO: server.createContext("/send", ...);      body user|password|msgId|to|text  -> 200 ACK|msgId|seq
         // TODO: server.createContext("/group", ...);     body user|password|#name|members  -> 200 GROUP_OK|#name|members
         // TODO: server.createContext("/poll", ...);      body user|password|sinceSeq -> 200, one MSG line per message, '\n' between
@@ -37,6 +37,20 @@ public class HttpApi {
     // TODO: private void serveFile(HttpExchange ex)  -> "/" means client/index.html; set Content-Type
     //       (.html text/html, .js application/javascript, .css text/css); 404 if missing
 
+        // HTTP is stateless: the server remembers nobody, so every request repeats user|password
+    private boolean loggedIn(HttpExchange ex, String user, String pass) throws IOException {
+        if (chat.login(user, pass)) return true;
+        reply(ex, 401, "ERROR|wrong username or password");
+        return false;
+    }
+
+    // POST /login   body: user|password   ->  200 LOGIN_OK|all users|my groups  or  401
+    private void login(HttpExchange ex) throws IOException {
+        String[] f = fields(ex, 2);                       // f[0] = user, f[1] = password
+        if (f == null || !loggedIn(ex, f[0], f[1])) return; // bad request or wrong password: already replied
+        reply(ex, 200, "LOGIN_OK|" + String.join(",", chat.allUsers())
+                + "|" + String.join(",", chat.groupsOf(f[0])));
+    }
 
     // POST /register   body: user|password   ->  200 REGISTER_OK  or  409 ERROR|...
     private void register(HttpExchange ex) throws IOException {
