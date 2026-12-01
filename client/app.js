@@ -69,10 +69,11 @@ function onLine(line) {
         handleMsg(line);
     } else if (type === 'ACK') {
         handleAck(line);
+    } else if (type === 'GROUP_OK') {
+        handleGroupOk(line);
     } else if (type === 'ERROR') {
         showError(line.split('|')[1]);
     }
-    // GROUP_OK is added in the next step
 }
 
 // LOGIN_OK|user1,user2,...|#g1,#g2
@@ -211,4 +212,25 @@ $('sendForm').onsubmit = (e) => {
 function handleAck(line) {
     const f = line.split('|');
     state.outbox.delete(f[1]);    // out of the waiting box: it will not be resent
+}
+// ===== Groups =====
+
+// "New group" button: asks for a name and members, then sends GROUP|#name|user1,user2
+$('newGroupBtn').onclick = () => {
+    let name = prompt('Group name (e.g. team):');
+    if (name === null || name.trim() === '') return;     // cancelled or empty
+    name = name.trim();
+    if (!name.startsWith('#')) name = '#' + name;        // group names always start with #
+    const members = prompt('Members, separated by commas (e.g. seif,hamza):');
+    if (members === null) return;                        // cancelled
+    transport.send(`GROUP|${name}|${members.replace(/\s/g, '')}`);   // remove any spaces
+};
+
+// GROUP_OK|#name|members : the group was created
+function handleGroupOk(line) {
+    const name = line.split('|')[1];
+    state.convos.add(name);
+    state.current = name;     // open the new group right away
+    renderConvos();
+    renderLog();
 }
