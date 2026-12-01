@@ -12,11 +12,20 @@ CSEN503 — Introduction to Communication Networks (Dr. Amr Saber), Winter 2026
      Each member replaces the TODOs in their own section with short bullets in their own words. -->
 
 ## 1. Architecture overview — Yara
-- TODO: 1 laptop server (Java) + 4 iPhones (Safari web client) on one iPhone hotspot
-- TODO: both protocols share one ChatService and one SQLite database
-
+- **Client–server model:** one Windows laptop runs the server; each member's iPhone is a client using a mobile web page in Safari (nothing to install).
+- **Server (Java 17), two ports:** 8080 = HTTP (sends the web page + Protocol 2), 8081 = WebSocket (Protocol 1).
+- **Shared core:** both protocols call the same `ChatService`, which stores users, messages and groups in one SQLite file (`chat.db`), so a message sent with either protocol reaches everyone.
+- **Client (HTML/CSS/JavaScript, no frameworks):** `index.html` (screens), `app.js` (chat logic + Protocol 1), `http.js` (Protocol 2), `perf.js` (latency test), `style.css`.
+- **Same logic for both protocols:** the page works with protocol lines; the Way 1 and Way 2 transports both offer `start()` and `send()`, so the chat logic doesn't care which one is used.
+- **Reliability on the client:** each message gets a unique `msgId`; it waits in an outbox until the server's `ACK` and is resent after a reconnect; a `msgId` already shown is ignored.
+- **Distinct chat logs:** messages are filtered by conversation (a person or a `#group`) and ordered by the server's `seq`.
 ## 2. Network & link layer — Yara
-- TODO: hotspot, DHCP addresses (172.20.10.x), how phones find the server (IP printed at start), ports 8080/8081, firewall
+- **Local network:** the laptop and the 4 iPhones join one iPhone's Personal Hotspot (Wi-Fi); the hotspot is the access point.
+- **Why a hotspot:** campus Wi-Fi often stops devices from reaching each other; a hotspot gives us one network we control.
+- **Addressing:** the hotspot's DHCP gives every device a private IP in `172.20.10.x` (the server laptop got `172.20.10.4`); all devices are on the same subnet, so traffic stays inside the local network.
+- **Finding the server:** at start-up the server prints its IPv4 addresses (skipping loopback); phones open `http://<that IP>:8080`.
+- **No hard-coded IP:** the page builds the WebSocket address from the address the phone typed (`location.hostname`), so it still works if DHCP gives the laptop a different IP.
+- **Firewall:** Windows Firewall must allow Java to accept incoming connections (TCP ports 8080 and 8081), or the phones can't connect.
 
 ## 3. Transport layer — Seif
 - TODO: TCP underneath WebSocket and HTTP (why TCP: reliable, in-order)
