@@ -3,6 +3,8 @@ import com.sun.net.httpserver.HttpServer;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.net.InetSocketAddress;
 import java.util.Arrays;
 import java.util.List;
@@ -13,6 +15,7 @@ import java.util.concurrent.Executors;
 // Also serves the web client files from the client/ folder.
 // Exact formats: README section 4.2. Every request body is one line of '|'-separated fields.
 public class HttpApi {
+    private static final Path CLIENT_DIR = Path.of("client"); // web page files (server runs from the repo root)
     private final HttpServer server;
     private final ChatService chat;
     private final Metrics metrics;
@@ -22,7 +25,7 @@ public class HttpApi {
         this.metrics = metrics;
         server = HttpServer.create(new InetSocketAddress(port), 0);
         server.setExecutor(Executors.newFixedThreadPool(8)); // handle several phones at the same time
-        // TODO: server.createContext("/", this::serveFile);
+        server.createContext("/", this::serveFile); // everything else: web page files
         server.createContext("/register", this::register); // requests to /register run register()
         server.createContext("/login", this::login);
         server.createContext("/send", this::send);
@@ -35,8 +38,31 @@ public class HttpApi {
         System.out.println("HTTP server listening on port " + server.getAddress().getPort());
     }
 
-    // TODO: private void serveFile(HttpExchange ex)  -> "/" means client/index.html; set Content-Type
-    //       (.html text/html, .js application/javascript, .css text/css); 404 if missing
+        // GET /, /app.js, /style.css ... : sends a file from the client/ folder to the phone's browser
+    private void serveFile(HttpExchange ex) throws IOException {
+        String path = ex.getRequestURI().getPath();                  // e.g. "/app.js"
+        if (path.equals("/")) path = "/index.html";                  // the home page
+        Path file = CLIENT_DIR.resolve(path.substring(1)).normalize(); // "client/app.js"
+        // Only files inside client/ (blocks tricks like /../chat.db)
+        if (!file.startsWith(CLIENT_DIR) || !Files.isRegularFile(file)) {
+            reply(ex, 404, "ERROR|not found");
+            return;
+        }
+        byte[] bytes = Files.readAllBytes(file);
+        ex.getResponseHeaders().set("Content-Type", contentType(file.toString()));
+        ex.sendResponseHeaders(200, bytes.length);
+        try (OutputStream out = ex.getResponseBody()) {
+            out.write(bytes);
+        }
+    }
+
+    // Tells the browser what kind of file it is receiving
+    private static String contentType(String name) {
+        if (name.endsWith(".html")) return "text/html; charset=utf-8";
+        if (name.endsWith(".js")) return "application/javascript; charset=utf-8";
+        if (name.endsWith(".css")) return "text/css; charset=utf-8";
+        return "application/octet-stream"; // anything else: plain bytes
+    }
 
         // HTTP is stateless: the server remembers nobody, so every request repeats user|password
     private boolean loggedIn(HttpExchange ex, String user, String pass) throws IOException {
