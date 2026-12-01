@@ -2,6 +2,7 @@ import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
 
 import java.io.IOException;
+import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.net.InetSocketAddress;
 import java.util.concurrent.Executors;
@@ -44,5 +45,14 @@ public class HttpApi {
         return new String(bytes, StandardCharsets.UTF_8);  // bytes -> text
     }
 
-    // TODO: private void reply(HttpExchange ex, int status, String body)  -> send UTF-8 text; metrics.messageOut(bytes)
+    // Sends one text reply with an HTTP status code (200, 401, 409...), and counts it for the metrics
+    private void reply(HttpExchange ex, int status, String body) throws IOException {
+        byte[] bytes = body.getBytes(StandardCharsets.UTF_8);                   // text -> bytes
+        ex.getResponseHeaders().set("Content-Type", "text/plain; charset=utf-8"); // a header line
+        ex.sendResponseHeaders(status, bytes.length);                            // status line + headers
+        try (OutputStream out = ex.getResponseBody()) {
+            out.write(bytes);                                                    // then the body
+        }
+        metrics.messageOut(bytes.length);                                        // +bytes sent, for the stats
+    }
 }
