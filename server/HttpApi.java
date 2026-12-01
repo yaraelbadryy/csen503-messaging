@@ -24,7 +24,7 @@ public class HttpApi {
         // TODO: server.createContext("/", this::serveFile);
         server.createContext("/register", this::register); // requests to /register run register()
         server.createContext("/login", this::login);
-        // TODO: server.createContext("/send", ...);      body user|password|msgId|to|text  -> 200 ACK|msgId|seq
+        server.createContext("/send", this::send);
         // TODO: server.createContext("/group", ...);     body user|password|#name|members  -> 200 GROUP_OK|#name|members
         // TODO: server.createContext("/poll", ...);      body user|password|sinceSeq -> 200, one MSG line per message, '\n' between
     }
@@ -42,6 +42,19 @@ public class HttpApi {
         if (chat.login(user, pass)) return true;
         reply(ex, 401, "ERROR|wrong username or password");
         return false;
+    }
+
+        // POST /send   body: user|password|msgId|to|text   ->  200 ACK|msgId|seq
+    private void send(HttpExchange ex) throws IOException {
+        String[] f = fields(ex, 5);                         // the text is the last field, so it may contain '|'
+        if (f == null || !loggedIn(ex, f[0], f[1])) return;
+        Message m = chat.store(f[2], f[0], f[3], f[4]);     // msgId, from = the checked user, to, text
+        if (m == null) {
+            reply(ex, 500, "ERROR|could not save message"); // database problem on our side
+            return;
+        }
+        // Always ACK, even for a duplicate resend; others get it on their next /poll
+        reply(ex, 200, "ACK|" + m.msgId + "|" + m.seq);
     }
 
     // POST /login   body: user|password   ->  200 LOGIN_OK|all users|my groups  or  401
