@@ -22,7 +22,7 @@ public class HttpApi {
         server = HttpServer.create(new InetSocketAddress(port), 0);
         server.setExecutor(Executors.newFixedThreadPool(8)); // handle several phones at the same time
         // TODO: server.createContext("/", this::serveFile);
-        // TODO: server.createContext("/register", ...);  body user|password          -> 200 REGISTER_OK | 409 ERROR|...
+        server.createContext("/register", this::register); // requests to /register run register()
         // TODO: server.createContext("/login", ...);     body user|password          -> 200 LOGIN_OK|users|groups | 401 ERROR|...
         // TODO: server.createContext("/send", ...);      body user|password|msgId|to|text  -> 200 ACK|msgId|seq
         // TODO: server.createContext("/group", ...);     body user|password|#name|members  -> 200 GROUP_OK|#name|members
@@ -36,6 +36,33 @@ public class HttpApi {
 
     // TODO: private void serveFile(HttpExchange ex)  -> "/" means client/index.html; set Content-Type
     //       (.html text/html, .js application/javascript, .css text/css); 404 if missing
+
+
+    // POST /register   body: user|password   ->  200 REGISTER_OK  or  409 ERROR|...
+    private void register(HttpExchange ex) throws IOException {
+        String[] f = fields(ex, 2);   // f[0] = user, f[1] = password
+        if (f == null) return;        // bad request: fields() already replied
+        if (chat.register(f[0], f[1])) {
+            reply(ex, 200, "REGISTER_OK");
+        } else {
+            reply(ex, 409, "ERROR|name taken or invalid");
+        }
+    }
+
+    // Reads a POST body and splits it into exactly n fields (the last field keeps any '|').
+    // If the request is wrong, it replies with an error itself and returns null.
+    private String[] fields(HttpExchange ex, int n) throws IOException {
+        if (!ex.getRequestMethod().equals("POST")) {   // our chat requests are always POST
+            reply(ex, 405, "ERROR|use POST");
+            return null;
+        }
+        String[] f = readBody(ex).split("\\|", n);     // split on '|' into at most n parts
+        if (f.length != n) {                           // too few parts: not our format
+            reply(ex, 400, "ERROR|bad request");
+            return null;
+        }
+        return f;
+    }
 
     // Reads the whole request body as text, and counts it for the server metrics
     private String readBody(HttpExchange ex) throws IOException {
