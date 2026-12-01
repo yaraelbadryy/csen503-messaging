@@ -1,10 +1,11 @@
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
-
 import java.io.IOException;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.net.InetSocketAddress;
+import java.util.Arrays;
+import java.util.List;
 import java.util.concurrent.Executors;
 
 // Owner: Hamza
@@ -25,7 +26,7 @@ public class HttpApi {
         server.createContext("/register", this::register); // requests to /register run register()
         server.createContext("/login", this::login);
         server.createContext("/send", this::send);
-        // TODO: server.createContext("/group", ...);     body user|password|#name|members  -> 200 GROUP_OK|#name|members
+        server.createContext("/group", this::group);
         // TODO: server.createContext("/poll", ...);      body user|password|sinceSeq -> 200, one MSG line per message, '\n' between
     }
 
@@ -42,6 +43,18 @@ public class HttpApi {
         if (chat.login(user, pass)) return true;
         reply(ex, 401, "ERROR|wrong username or password");
         return false;
+    }
+
+        // POST /group   body: user|password|#name|member1,member2   ->  200 GROUP_OK|#name|members
+    private void group(HttpExchange ex) throws IOException {
+        String[] f = fields(ex, 4);                                // user, password, #name, members
+        if (f == null || !loggedIn(ex, f[0], f[1])) return;
+        List<String> members = Arrays.asList(f[3].split(","));    // "yara,seif" -> [yara, seif]
+        if (chat.createGroup(f[2], f[0], members)) {               // creator = the checked user
+            reply(ex, 200, "GROUP_OK|" + f[2] + "|" + f[3]);
+        } else {
+            reply(ex, 409, "ERROR|group name taken or invalid");
+        }
     }
 
         // POST /send   body: user|password|msgId|to|text   ->  200 ACK|msgId|seq
