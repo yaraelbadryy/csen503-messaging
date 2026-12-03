@@ -28,10 +28,12 @@ CSEN503 — Introduction to Communication Networks (Dr. Amr Saber), Winter 2026
 - **Firewall:** Windows Firewall must allow Java to accept incoming connections (TCP ports 8080 and 8081), or the phones can't connect.
 
 ## 3. Transport layer — Seif
-- TODO: TCP underneath WebSocket and HTTP (why TCP: reliable, in-order)
-- TODO: many simultaneous connections (one socket per phone, 4-tuple), thread safety
-- TODO: closed sockets: onClose/onError, safe send, ping/pong heartbeat
-- TODO: reconnect sync with lastSeq
+- **TCP under both protocols:** WebSocket and HTTP both run on TCP: a reliable, in-order, connection-oriented byte stream, so every line arrives whole and in order (with UDP we would have to rebuild retransmission and ordering ourselves).
+- **One connection per phone:** after the TCP 3-way handshake, the phone sends one HTTP request asking to upgrade; the server answers `101 Switching Protocols` and the same TCP connection stays open for all later lines.
+- **Many phones at once:** the server's listening socket on port 8081 accepts each phone and creates a new connection socket for it, identified by its 4-tuple (source IP, source port, destination IP, destination port), so 4 phones share one port without mixing.
+- **Thread safety:** the WebSocket library serves connections on several threads, so the socket↔user maps are `ConcurrentHashMap`s, a user's socket set is updated with atomic `compute`, and `ChatService` methods are `synchronized`. One user may have several sockets (two devices); every line is sent to all of them.
+- **Closed sockets:** a normal close (TCP FIN) calls `onClose`, which removes the socket from the maps and lowers the connection count. A phone that vanishes (airplane mode, out of range) sends no FIN, so a ping/pong heartbeat every 10 s (`setConnectionLostTimeout(10)`) closes it. `send()` catches the exception from a dead socket, and `onError` only prints, so one phone never disrupts the others.
+- **Reconnect sync:** the phone remembers the highest `seq` it has. On every reconnect it sends `LOGIN|user|password|lastSeq`; the server registers the socket first, then sends `LOGIN_OK` and every message with `seq > lastSeq`, oldest first, with no manual refresh. Registering first means a message arriving during the sync is delivered live, never lost (a possible second copy is dropped by its `msgId`).
 
 ## 4. Application layer protocols
 Shared rules: one message = one line of fields separated by `|`; the free text is always the last field (so it may contain `|`);
@@ -50,7 +52,12 @@ usernames cannot contain `| , #` or spaces; group names start with `#`; text has
 | S→C | `ACK\|msgId\|seq` | server stored msgId (sent even for a duplicate resend) |
 | S→C | `GROUP_OK\|#name\|members` | group created |
 | S→C | `ERROR\|reason` | any failure |
-- TODO: why push over a persistent connection; how no loss (ACK + outbox resend) and no duplication (msgId) work
+- **Push:** the connection stays open, so the server sends each message the moment it is stored: no polling delay and no new request with headers per message.
+- **Parsing:** the first field is the type; the line is split with a limit (3 fields for `REGISTER`/`GROUP`, 4 for `LOGIN`/`MSG`) so the text may contain `|`. Missing fields, a non-number `lastSeq` or an unknown type get `ERROR|...`.
+- **Rules:** `MSG` and `GROUP` are only accepted after `LOGIN`; the sender is the user logged in on that socket, never a field in the line, so no one can send as someone else.
+- **No loss:** the server sends `ACK|msgId|seq` only after the message is saved; the phone keeps the message in its outbox until the ACK and resends it after a reconnect.
+- **No duplication:** a resent `msgId` hits `msg_id UNIQUE`, so the stored copy comes back with `isNew = false`; the server ACKs again (so the phone stops resending) but does not deliver again, and the phone ignores a `msgId` it already shows.
+- **Delivery:** one copy to every open socket of each recipient (the person, or every group member), sender last (their other devices + the latency test). `GROUP_OK` goes to the creator; other members see the group when its first message arrives.
 
 ### 4.2 Protocol 2: HTTP request/response with polling (pull) — Hamza + Mahmoud
 | Request (POST, body) | Success reply |
