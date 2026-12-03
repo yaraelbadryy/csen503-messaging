@@ -1,5 +1,8 @@
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
@@ -8,6 +11,9 @@ import org.java_websocket.WebSocket;
 import org.java_websocket.handshake.ClientHandshake;
 import org.java_websocket.server.WebSocketServer;
 
+// Owner: Seif
+// Protocol 1: our custom text protocol, carried over WebSocket (one persistent TCP connection per phone).
+// Exact message formats: TEAM_CONTRACT.md section 5. Text is always the LAST field, so split with a limit.
 public class WsServer extends WebSocketServer {
     private final ChatService chat;
     private final Metrics metrics;
@@ -19,6 +25,7 @@ public class WsServer extends WebSocketServer {
         this.chat = chat;
         this.metrics = metrics;
         setConnectionLostTimeout(10); // heartbeat: ping every 10 s, drop phones that stop answering
+        setReuseAddr(true);           // quick restart: reuse port 8081 even while old connections are still closing (TCP TIME_WAIT)
     }
 
     @Override
@@ -29,33 +36,121 @@ public class WsServer extends WebSocketServer {
 
     @Override
     public void onMessage(WebSocket conn, String line) {
-        // TODO: metrics.messageIn(bytes of line)
-        // TODO: look at the type before the first '|', then split with the right limit:
-        //   REGISTER|user|password          -> chat.register -> REGISTER_OK or ERROR|...
-        //   LOGIN|user|password|lastSeq     -> handleLogin
-        //   MSG|msgId|to|text               -> handleMsg   (sender = userOf.get(conn), never trust a "from" field)
-        //   GROUP|#name|member1,member2     -> chat.createGroup -> GROUP_OK|#name|members or ERROR|...
-        //   anything else, or MSG/GROUP before LOGIN -> ERROR|...
+        metrics.messageIn(line.getBytes(StandardCharsets.UTF_8).length); // count bytes received
+        String user = userOf.get(conn);           // who is on this socket (null = not logged in yet)
+        String type = line.split("\\|", 2)[0];    // the command word before the first '|'
+        try {
+            switch (type) {
+                case "REGISTER" -> {               // REGISTER|user|password
+                    String[] p = split(line, 3);
+                    handleRegister(conn, p[1], p[2]);
+                }
+                case "LOGIN" -> {                  // LOGIN|user|password|lastSeq
+                    String[] p = split(line, 4);
+                    handleLogin(conn, p[1], p[2], Long.parseLong(p[3]));
+                }
+                case "MSG" -> {                    // MSG|msgId|to|text
+                    if (user == null) { send(conn, "ERROR|login first"); return; }
+                    String[] p = split(line, 4);
+                    handleMsg(conn, user, p[1], p[2], p[3]);
+                }
+                case "GROUP" -> {                  // GROUP|#name|user1,user2
+                    if (user == null) { send(conn, "ERROR|login first"); return; }
+                    String[] p = split(line, 3);
+                    handleGroup(user, p[1], p[2], conn);
+                }
+                default -> send(conn, "ERROR|unknown command " + type);
+            }
+        } catch (IllegalArgumentException e) {     // too few fields, or lastSeq is not a number
+            send(conn, "ERROR|bad format: " + line);
+        }
     }
 
-    // TODO: handleLogin(conn, user, pass, lastSeq):
-    //   check chat.login; remember conn in userOf + socketsOf;
-    //   send LOGIN_OK|<all users csv>|<my groups csv>;
-    //   then send every missed message: for m in chat.history(user, lastSeq) -> send(conn, m.toLine())
+    /** REGISTER: create the account, or explain why not. */
+    private void handleRegister(WebSocket conn, String user, String pass) {
+        if (chat.register(user, pass)) send(conn, "REGISTER_OK");
+        else send(conn, "ERROR|name taken or invalid");
+    }
 
-    // TODO: handleMsg(conn, msgId, to, text):
-    //   Message m = chat.store(msgId, from, to, text);
-    //   send(conn, "ACK|" + msgId + "|" + m.seq);          // always ACK, even for a duplicate resend
-    //   if (m.isNew) for each user in chat.recipients(m) -> for each of their sockets -> send(socket, m.toLine())
+    /** LOGIN: check the password, remember this socket, then send everything the phone missed (offline sync). */
+    private void handleLogin(WebSocket conn, String user, String pass, long lastSeq) {
+        if (!chat.login(user, pass)) {
+            send(conn, "ERROR|wrong username or password");
+            return;
+        }
+        forget(conn); // in case this socket was logged in as someone else before
+        userOf.put(conn, user);
+        socketsOf.compute(user, (u, set) -> {      // compute = atomic for this key, safe with other threads
+            if (set == null) set = ConcurrentHashMap.newKeySet();
+            set.add(conn);
+            return set;
+        });
+        // registered BEFORE sending history: a message arriving right now is delivered live, never lost
+        send(conn, "LOGIN_OK|" + String.join(",", chat.allUsers()) + "|" + String.join(",", chat.groupsOf(user)));
+        for (Message m : chat.history(user, lastSeq)) {
+            send(conn, m.toLine());                // every message with seq > lastSeq, oldest first
+        }
+    }
+
+    /** MSG: save once, ACK the sender, deliver to every recipient's open sockets. */
+    private void handleMsg(WebSocket conn, String from, String msgId, String to, String text) {
+        Message m = chat.store(msgId, from, to, text); // a resent msgId returns the saved copy (isNew = false)
+        send(conn, "ACK|" + msgId + "|" + m.seq);      // always ACK, even a duplicate, so the phone stops resending
+        if (!m.isNew) return;                          // already delivered the first time: no duplicates
+        deliver(chat.recipients(m), m.toLine());       // recipients come with the sender last
+    }
+
+    /** GROUP: create the group and confirm to the creator (members see it when its first message arrives). */
+    private void handleGroup(String creator, String name, String members, WebSocket conn) {
+        Set<String> all = new LinkedHashSet<>();       // keeps order, drops repeats
+        all.add(creator);                              // the creator is always a member
+        for (String m : members.split(",")) {
+            if (!m.isEmpty()) all.add(m);
+        }
+        List<String> others = new ArrayList<>(all);
+        others.remove(creator);
+        if (!chat.createGroup(name, creator, others)) {
+            send(conn, "ERROR|group name taken or invalid");
+            return;
+        }
+        all.retainAll(chat.allUsers());                // ChatService skips unknown names, so we do too
+        send(conn, "GROUP_OK|" + name + "|" + String.join(",", all));
+    }
+
+    /** Sends one line to every open socket of every listed user (offline users get it later via LOGIN sync). */
+    private void deliver(List<String> users, String line) {
+        for (String u : users) {
+            for (WebSocket s : socketsOf.getOrDefault(u, Set.of())) {
+                send(s, line);
+            }
+        }
+    }
 
     @Override
     public void onClose(WebSocket conn, int code, String reason, boolean remote) {
-        // TODO: remove conn from userOf and from its user's set in socketsOf; metrics.connectionClosed();
-        //       nothing here may throw: other clients must keep working
+        try {
+            forget(conn);                 // stop delivering to this socket
+            metrics.connectionClosed();   // statistics: one less active connection
+            System.out.println("Phone disconnected (code " + code + ")");
+        } catch (Exception e) {
+            // nothing here may stop the server: the other phones must keep working
+            System.out.println("Error while closing a socket: " + e);
+        }
+    }
+
+    /** Removes a socket from both maps (used on close and before a new login on the same socket). */
+    private void forget(WebSocket conn) {
+        String user = userOf.remove(conn);
+        if (user == null) return;         // this socket never logged in
+        socketsOf.computeIfPresent(user, (u, set) -> {
+            set.remove(conn);
+            return set.isEmpty() ? null : set; // returning null removes the user's entry
+        });
     }
 
     @Override
     public void onError(WebSocket conn, Exception ex) {
+        // only print: a problem with one phone must never stop the server
         System.out.println("WebSocket error"
                 + (conn != null ? " from " + conn.getRemoteSocketAddress() : "") + ": " + ex);
         ex.printStackTrace();
@@ -65,12 +160,21 @@ public class WsServer extends WebSocketServer {
     public void onStart() {
         System.out.println("WebSocket server listening on port " + getPort());
     }
-      private void send(WebSocket conn, String line) {
+
+    /** Splits a line into exactly n fields; the last field keeps any '|' inside it (the chat text). */
+    private static String[] split(String line, int n) {
+        String[] p = line.split("\\|", n);
+        if (p.length != n) throw new IllegalArgumentException("expected " + n + " fields");
+        return p;
+    }
+
+    /** Sends one line to one socket. A closed socket must not throw into the caller. */
+    private void send(WebSocket conn, String line) {
         try {
-            conn.send(line);
-            metrics.messageOut(line.getBytes(StandardCharsets.UTF_8).length); 
+            conn.send(line);                                                  // push the line to that phone
+            metrics.messageOut(line.getBytes(StandardCharsets.UTF_8).length); // count bytes sent
         } catch (Exception e) {
-    
+            // socket already closed: ignore it, the other phones must keep working
         }
     }
 }
