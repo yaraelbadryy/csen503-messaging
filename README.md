@@ -76,7 +76,7 @@ usernames cannot contain `| , #` or spaces; group names start with `#`; text has
 
 ## 5. Additional features — Hamza
 ### 5.1 User registration + persistent database
--- **What:** users register (username + password) and log in from any phone; users, messages and groups live in one SQLite file, `chat.db`, so nothing is lost when the server restarts.
+- **What:** users register (username + password) and log in from any phone; users, messages and groups live in one SQLite file, `chat.db`, so nothing is lost when the server restarts.
 - **Tables:** `users(username PK, password)`, `messages(seq AUTOINCREMENT, msg_id UNIQUE, sender, recipient, text, sent_at)`, `group_members(group_name, username, PK both)`.
 - **Passwords:** never stored in plain text; we store the SHA-256 hash of `user:password`, and login hashes what was typed and compares. The username is included so equal passwords give different hashes.
 - **Validation:** usernames cannot contain `| , #` or spaces, and passwords cannot contain `|`, because they would break our line format.
