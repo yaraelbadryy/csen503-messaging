@@ -67,14 +67,29 @@ usernames cannot contain `| , #` or spaces; group names start with `#`; text has
 | `/send` `user\|password\|msgId\|to\|text` | 200 `ACK\|msgId\|seq` |
 | `/group` `user\|password\|#name\|members` | 200 `GROUP_OK\|#name\|members` |
 | `/poll` `user\|password\|sinceSeq` | 200, zero or more `MSG\|...` lines, one per line |
-- TODO: client polls every 1 s; HTTP methods + status codes; difference from Protocol 1 (pull vs push, new request each time, headers)
+- **Pull:** the phone asks `/poll` every 1 s for messages after its last seq; new messages wait in the database until the next poll (up to about 1 s of delay), while Way 1 pushes them instantly.
+- **Methods:** chat requests are POST (data in the body, passwords not in the URL); the web page files are fetched with GET.
+- **Status codes:** 200 OK, 400 bad request, 401 wrong password, 404 file not found, 405 not POST, 409 name taken, 500 not saved.
+- **Stateless:** the server remembers nobody between requests, so every request repeats `user|password` and is checked again; each request is a new HTTP message with its own headers, so there is more overhead than Way 1's single open connection.
+- **Same rules as Way 1:** the sender is the authenticated user; the body is split with a limit so the text keeps `|`; UTF-8 keeps Arabic intact; `/send` ACKs even duplicates.
+- **Server:** Java's built-in `HttpServer` with a pool of 8 threads serves several phones at once, and every request is counted in Metrics.
 
 ## 5. Additional features — Hamza
 ### 5.1 User registration + persistent database
-- TODO: SQLite tables: users(username, password), messages(seq, msg_id UNIQUE, sender, recipient, text, sent_at), group_members(group_name, username)
-- TODO: full history on any device = LOGIN with lastSeq 0
+-- **What:** users register (username + password) and log in from any phone; users, messages and groups live in one SQLite file, `chat.db`, so nothing is lost when the server restarts.
+- **Tables:** `users(username PK, password)`, `messages(seq AUTOINCREMENT, msg_id UNIQUE, sender, recipient, text, sent_at)`, `group_members(group_name, username, PK both)`.
+- **Passwords:** never stored in plain text; we store the SHA-256 hash of `user:password`, and login hashes what was typed and compares. The username is included so equal passwords give different hashes.
+- **Validation:** usernames cannot contain `| , #` or spaces, and passwords cannot contain `|`, because they would break our line format.
+- **No duplication:** `msg_id UNIQUE` makes a resent message fail the insert; the saved copy (same seq) is returned with `isNew = false`, so it is ACKed again but not delivered again.
+- **History on any device:** a new device asks with seq 0 (`LOGIN` in Way 1, `/poll` in Way 2) and gets every message the user may see, ordered by seq; a returning device sends its last seq and gets only what it missed.
+- **Design decision:** SQLite needs no install (one file), all SQL sits in `Database.java` with `PreparedStatement` (no SQL injection), and `ChatService` methods are `synchronized` because both servers call them from different threads.
+- **Known limits:** SHA-256 is fast (real systems use bcrypt or PBKDF2); passwords travel unencrypted (no HTTPS/TLS); the database is one file on one laptop.
 ### 5.2 Group chat
-- TODO: `#name` recipients, membership table, server sends one copy per member
+- **What:** create a group `#name` with members; a message to `#name` reaches every member, and offline members get it exactly once when they come back.
+- **How:** the `group_members` table holds the membership; a group exists once it has members, the creator is added automatically, unknown names are skipped, and the name must start with `#`, be unused and contain no `| ,` or space.
+- **Design decision:** a group message is stored **once** (recipient = `#team`), not once per member; `recipients()` expands it to the members when delivering (no repeats, sender last), and history finds it with `recipient IN (SELECT group_name FROM group_members WHERE username = ?)`, so non-members never see it.
+- **Why `#`:** usernames cannot contain `#`, so the server and the page always know a group from a person, and group messages never appear in 1-to-1 chats.
+- **Known limits:** members cannot be added, removed or leave after creation; other members only see a new group when its first message arrives.
 
 ## 6. Server metrics — Mahmoud
 - Every 5 s the server prints one line: `[METRICS] connected | total | msg/s in, out | KB/s in, out | HTTP req/s`
