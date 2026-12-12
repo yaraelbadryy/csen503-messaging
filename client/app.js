@@ -223,14 +223,19 @@ $('newGroupBtn').onclick = () => {
     if (!name.startsWith('#')) name = '#' + name;        // group names always start with #
     const members = prompt('Members, separated by commas (e.g. seif,hamza):');
     if (members === null) return;                        // cancelled
+    state.creatingGroup = name;                          // remember it: only the creator jumps into the new group
     transport.send(`GROUP|${name}|${members.replace(/\s/g, '')}`);   // remove any spaces
 };
 
 // GROUP_OK|#name|members : the group was created
+// Every online member gets it; only the creator opens the group, the others just see it in their list
 function handleGroupOk(line) {
     const name = line.split('|')[1];
     state.convos.add(name);
-    state.current = name;     // open the new group right away
+    if (name === state.creatingGroup) {
+        state.current = name;     // I created it: open it right away
+        state.creatingGroup = null;
+    }
     renderConvos();
     renderLog();
 }
