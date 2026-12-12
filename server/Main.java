@@ -16,8 +16,9 @@ public class Main {
         Metrics metrics = new Metrics();         // server statistics
         metrics.start();                         // print stats every 5 seconds
 
-        new HttpApi(HTTP_PORT, chat, metrics).start(); // Way 2 + web page on port 8080
-        new WsServer(WS_PORT, chat, metrics).start();  // Way 1 on port 8081
+        WsServer ws = new WsServer(WS_PORT, chat, metrics);  // Way 1 on port 8081
+        new HttpApi(HTTP_PORT, chat, metrics, ws).start();   // Way 2 + web page on port 8080 (pushes to Way 1 users via ws)
+        ws.start();
         printLaptopIps();                              // show the address phones must open
     }
 

@@ -100,7 +100,7 @@ public class WsServer extends WebSocketServer {
         deliver(chat.recipients(m), m.toLine());       // recipients come with the sender last
     }
 
-    /** GROUP: create the group and confirm to the creator (members see it when its first message arrives). */
+    /** GROUP: create the group, then tell every online member right away (offline members get it in LOGIN_OK). */
     private void handleGroup(String creator, String name, String members, WebSocket conn) {
         Set<String> all = new LinkedHashSet<>();       // keeps order, drops repeats
         all.add(creator);                              // the creator is always a member
@@ -113,12 +113,13 @@ public class WsServer extends WebSocketServer {
             send(conn, "ERROR|group name taken or invalid");
             return;
         }
-        all.retainAll(chat.allUsers());                // ChatService skips unknown names, so we do too
-        send(conn, "GROUP_OK|" + name + "|" + String.join(",", all));
+        List<String> real = chat.membersOf(name);      // the members as actually saved (unknown names skipped)
+        deliver(real, "GROUP_OK|" + name + "|" + String.join(",", real));
     }
 
-    /** Sends one line to every open socket of every listed user (offline users get it later via LOGIN sync). */
-    private void deliver(List<String> users, String line) {
+    /** Sends one line to every open socket of every listed user (offline users get it later via LOGIN sync).
+     *  Public so HttpApi can push messages sent with Way 2 to users connected with Way 1. */
+    public void deliver(List<String> users, String line) {
         for (String u : users) {
             for (WebSocket s : socketsOf.getOrDefault(u, Set.of())) {
                 send(s, line);

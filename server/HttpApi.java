@@ -19,10 +19,12 @@ public class HttpApi {
     private final HttpServer server;
     private final ChatService chat;
     private final Metrics metrics;
+    private final WsServer ws; // to push Way 2 messages to users connected with Way 1
 
-    public HttpApi(int port, ChatService chat, Metrics metrics) throws IOException {
+    public HttpApi(int port, ChatService chat, Metrics metrics, WsServer ws) throws IOException {
         this.chat = chat;
         this.metrics = metrics;
+        this.ws = ws;
         server = HttpServer.create(new InetSocketAddress(port), 0);
         server.setExecutor(Executors.newFixedThreadPool(8)); // handle several phones at the same time
         server.createContext("/", this::serveFile); // everything else: web page files
@@ -96,7 +98,10 @@ public class HttpApi {
         if (f == null || !loggedIn(ex, f[0], f[1])) return;
         List<String> members = Arrays.asList(f[3].split(","));    // "yara,seif" -> [yara, seif]
         if (chat.createGroup(f[2], f[0], members)) {               // creator = the checked user
-            reply(ex, 200, "GROUP_OK|" + f[2] + "|" + f[3]);
+            List<String> real = chat.membersOf(f[2]);              // members as actually saved
+            String line = "GROUP_OK|" + f[2] + "|" + String.join(",", real);
+            ws.deliver(real, line);                                // members on Way 1 see the group now
+            reply(ex, 200, line);
         } else {
             reply(ex, 409, "ERROR|group name taken or invalid");
         }
@@ -111,8 +116,9 @@ public class HttpApi {
             reply(ex, 500, "ERROR|could not save message"); // database problem on our side
             return;
         }
-        // Always ACK, even for a duplicate resend; others get it on their next /poll
+        // Always ACK, even for a duplicate resend; Way 2 users get it on their next /poll
         reply(ex, 200, "ACK|" + m.msgId + "|" + m.seq);
+        if (m.isNew) ws.deliver(chat.recipients(m), m.toLine()); // Way 1 users get it instantly (pushed)
     }
 
     // POST /login   body: user|password   ->  200 LOGIN_OK|all users|my groups  or  401

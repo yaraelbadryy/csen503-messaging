@@ -67,6 +67,11 @@ public class ChatService {
         return list;
     }
 
+    // The members of a group, exactly as saved (used to tell every member about a new group)
+    public synchronized List<String> membersOf(String group) {
+        return db.groupMembers(group);
+    }
+
     // Group names start with '#'; the creator is always a member; false if the name is invalid or taken
     public synchronized boolean createGroup(String name, String creator, List<String> members) {
         // Valid name: starts with '#', has a name after it, no characters that break
@@ -82,8 +87,11 @@ public class ChatService {
         db.addGroupMember(name, creator); // the creator is always a member
         List<String> known = db.allUsers();
         for (String member : members) {
-            if (known.contains(member)) { // skip typos and names that don't exist
-                db.addGroupMember(name, member);
+            for (String k : known) {
+                // "ali" matches "Ali": phone keyboards often capitalise names; unknown names are skipped
+                if (k.equalsIgnoreCase(member.trim())) {
+                    db.addGroupMember(name, k); // save the name exactly as it was registered
+                }
             }
         }
         return true;
