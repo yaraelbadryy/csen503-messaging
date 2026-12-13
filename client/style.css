@@ -120,6 +120,7 @@ header {
     padding: 8px 12px;
     border-radius: 16px;
     overflow-wrap: anywhere;
+    white-space: pre-wrap;      /* keep spaces exactly as typed */
 }
 
 .msg.mine { margin-left: auto; background: #007aff; color: white; }
@@ -127,7 +128,36 @@ header {
 .msg small { display: block; font-size: 12px; opacity: 0.7; margin-bottom: 2px; }
 .msg.pending { opacity: 0.5; }
 
-#convoList li.active { background: #007aff; color: white; }
+#convoList li.selected { background: #007aff; color: white; }   /* the open chat */
 
 #status::before { content: "● "; color: #ff3b30; }
 #status.online::before { color: #34c759; }
+
+/* ===== Polish ===== */
+button:active { opacity: 0.7; }                         /* feedback when tapped */
+
+#registerBtn {                                          /* secondary button: Login is the main one */
+    background: white;
+    color: #007aff;
+    border: 1px solid #007aff;
+}
+
+#logoutBtn {                                            /* small outlined button in the blue header */
+    padding: 6px 10px;
+    font-size: 14px;
+    background: transparent;
+    border: 1px solid rgba(255, 255, 255, 0.7);
+}
+
+#loginView input:focus, #loginView select:focus, #messageInput:focus {
+    outline: none;
+    border-color: #007aff;
+}
+
+.msg time {                                             /* small time under each message */
+    display: block;
+    margin-top: 2px;
+    font-size: 11px;
+    opacity: 0.6;
+    text-align: right;
+}

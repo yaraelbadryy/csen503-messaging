@@ -49,10 +49,12 @@ const HttpTransport = {
 
         try {
             const res = await this.post(path, body);
+            setStatus(true);           // the server answered: we are online
             this.deliver(res);
             if (type === 'LOGIN' && res.ok) this.startPolling();
         } catch (e) {
             this.online = false;
+            setStatus(false);          // could not reach the server
         }
     },
 
@@ -69,6 +71,7 @@ const HttpTransport = {
     async poll() {
         try {
             const res = await this.post('/poll', this.user + '|' + this.pass + '|' + this.since);
+            setStatus(true);           // the server answered: we are online
             if (!this.online) {
                 this.online = true;
                 this.onOpen();
@@ -80,6 +83,7 @@ const HttpTransport = {
             });
         } catch (e) {
             this.online = false;
+            setStatus(false);          // could not reach the server
         }
         this.timer = setTimeout(() => this.poll(), 1000);
     },

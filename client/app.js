@@ -86,7 +86,8 @@ function handleLoginOk(line) {
     $('chatView').hidden = false;
     $('myName').textContent = state.me;
     renderConvos();
-        for (const line of state.outbox.values()) transport.send(line);   // resend everything still waiting
+    saveSession();                       // a refresh now logs straight back in
+    for (const line of state.outbox.values()) transport.send(line);   // resend everything still waiting
 }
 // ===== Login screen buttons =====
 function startSession(action) {
@@ -111,10 +112,14 @@ $('loginBtn').onclick = () => startSession('login');
 // ===== Screen helpers =====
 function setStatus(online) {
     $('status').textContent = online ? 'online' : 'offline';
+    $('status').className = online ? 'online' : '';   // green dot when online, red when offline (style.css)
 }
 
 function showError(reason) {
-    if ($('chatView').hidden) $('loginError').textContent = reason;  // on the login screen
+    if ($('chatView').hidden) {                                       // on the login screen
+        $('loginError').textContent = reason;
+        clearSession();                                               // a saved login that fails is forgotten
+    }
     else alert(reason);                                               // on the chat screen
 }
 
@@ -175,9 +180,19 @@ function renderLog() {
 
     for (const m of list) {
         const div = document.createElement('div');
-        div.className = (m.from === state.me) ? 'msg mine' : 'msg';
+        div.className = (m.from === state.me) ? 'msg mine' : 'msg theirs';
         if (m.pending) div.className += ' pending';
-        div.textContent = `${m.from}: ${m.text}`;
+        if (m.from !== state.me && m.to.startsWith('#')) {   // in a group, show who wrote it
+            const who = document.createElement('small');
+            who.textContent = m.from;
+            div.appendChild(who);
+        }
+        div.appendChild(document.createTextNode(m.text));    // always as text, never as HTML
+        if (!m.pending) {                                     // the server's time (pending ones have none yet)
+            const time = document.createElement('time');
+            time.textContent = new Date(m.time).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+            div.appendChild(time);
+        }
         log.appendChild(div);
     }
     log.scrollTop = log.scrollHeight;     // scroll to the newest message
@@ -195,6 +210,7 @@ function sendChat(to, text) {
     const line = `MSG|${msgId}|${to}|${text}`;
 
     state.outbox.set(msgId, line);    // into the waiting box until the server ACKs it
+    saveSession();                    // keep the waiting box even if the page is refreshed
     state.messages.set(msgId, { msgId: msgId, from: state.me, to: to, text: text, pending: true }); // show it now, as pending
     transport.send(line);
     renderLog();
@@ -212,6 +228,7 @@ $('sendForm').onsubmit = (e) => {
 function handleAck(line) {
     const f = line.split('|');
     state.outbox.delete(f[1]);    // out of the waiting box: it will not be resent
+    saveSession();
 }
 // ===== Groups =====
 
@@ -239,3 +256,41 @@ function handleGroupOk(line) {
     renderConvos();
     renderLog();
 }
+
+// ===== Stay logged in after a refresh =====
+// The login is kept in sessionStorage: it belongs to this browser tab only and is gone when the tab is closed.
+// Messages are not stored: after a refresh, LOGIN with lastSeq 0 gets the full history from the server again.
+
+// Saves who I am, which Way I use, and my waiting box (messages not ACKed yet)
+function saveSession() {
+    if (state.me === null) return;
+    try {
+        sessionStorage.setItem('chatSession', JSON.stringify({
+            me: state.me, pass: state.pass, way: $('protocol').value, outbox: [...state.outbox],
+        }));
+    } catch (e) { /* storage blocked (e.g. some private modes): you just log in again after a refresh */ }
+}
+
+function clearSession() {
+    try { sessionStorage.removeItem('chatSession'); } catch (e) { /* nothing saved */ }
+}
+
+// On page load: if this tab was logged in before the refresh, log straight back in
+function restoreSession() {
+    let saved = null;
+    try { saved = JSON.parse(sessionStorage.getItem('chatSession')); } catch (e) { /* nothing usable */ }
+    if (!saved || !saved.me) return;
+    $('username').value = saved.me;
+    $('password').value = saved.pass;
+    $('protocol').value = saved.way;
+    for (const [msgId, line] of saved.outbox || []) state.outbox.set(msgId, line); // resent after LOGIN_OK
+    startSession('login');
+}
+
+// Log out: forget the saved login and start over at the login screen
+$('logoutBtn').onclick = () => {
+    clearSession();
+    location.reload();
+};
+
+restoreSession();
