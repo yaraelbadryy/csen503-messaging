@@ -127,13 +127,65 @@ function showError(reason) {
 function renderConvos() {
     const list = $('convoList');
     list.innerHTML = '';
-    for (const name of state.convos) {
+    for (const name of sortedConvos()) {
+        const last = lastMessageOf(name);
         const li = document.createElement('li');
-        li.textContent = name;
         if (name === state.current) li.className = 'selected';
-        li.onclick = () => { state.current = name; renderConvos(); renderLog(); };
+
+        const avatar = document.createElement('span');          // round picture with the first letter
+        avatar.className = 'avatar';
+        avatar.textContent = name.startsWith('#') ? '#' : name[0].toUpperCase();
+
+        const title = document.createElement('span');
+        title.className = 'name';
+        title.textContent = name;
+
+        const preview = document.createElement('span');         // the last message, like WhatsApp
+        preview.className = 'preview';
+        if (last === null) {
+            preview.textContent = (name === state.me) ? 'Message yourself' : (name.startsWith('#') ? 'Group' : 'Tap to chat');
+        } else {
+            const who = (last.from === state.me) ? 'You: ' : (name.startsWith('#') ? last.from + ': ' : '');
+            preview.textContent = who + last.text;
+        }
+
+        const text = document.createElement('span');
+        text.className = 'convo-text';
+        text.append(title, preview);
+        li.append(avatar, text);
+        li.onclick = () => openChat(name);
         list.appendChild(li);
     }
+}
+
+// Opens a chat; on a phone this switches from the chat list to the chat screen
+function openChat(name) {
+    state.current = name;
+    $('chatView').classList.add('chat-open');
+    renderConvos();
+    renderLog();
+}
+
+// Phone only: "Chats" button goes back to the list
+$('backBtn').onclick = () => $('chatView').classList.remove('chat-open');
+
+// The newest message of one chat (null if it has none yet)
+function lastMessageOf(name) {
+    let last = null;
+    for (const m of state.messages.values()) {
+        if (chatNameOf(m) === name && (last === null || sortKey(m) >= sortKey(last))) last = m;
+    }
+    return last;
+}
+
+// Chats with the newest messages first, then the rest alphabetically
+function sortedConvos() {
+    return [...state.convos].sort((a, b) => {
+        const la = lastMessageOf(a), lb = lastMessageOf(b);
+        if (la && lb) return sortKey(lb) - sortKey(la);
+        if (la || lb) return la ? -1 : 1;
+        return a.localeCompare(b);
+    });
 }
 // ===== Reading messages =====
 
@@ -213,6 +265,7 @@ function sendChat(to, text) {
     saveSession();                    // keep the waiting box even if the page is refreshed
     state.messages.set(msgId, { msgId: msgId, from: state.me, to: to, text: text, pending: true }); // show it now, as pending
     transport.send(line);
+    renderConvos();                   // my chat moves to the top with this message as its preview
     renderLog();
     return msgId;
 }
@@ -250,35 +303,35 @@ function handleGroupOk(line) {
     const name = line.split('|')[1];
     state.convos.add(name);
     if (name === state.creatingGroup) {
-        state.current = name;     // I created it: open it right away
         state.creatingGroup = null;
+        openChat(name);           // I created it: open it right away
     }
     renderConvos();
     renderLog();
 }
 
 // ===== Stay logged in after a refresh =====
-// The login is kept in sessionStorage: it belongs to this browser tab only and is gone when the tab is closed.
+// The login is kept in localStorage: it survives refreshes, new tabs and Safari closing the tab, until "Log out".
 // Messages are not stored: after a refresh, LOGIN with lastSeq 0 gets the full history from the server again.
 
 // Saves who I am, which Way I use, and my waiting box (messages not ACKed yet)
 function saveSession() {
     if (state.me === null) return;
     try {
-        sessionStorage.setItem('chatSession', JSON.stringify({
+        localStorage.setItem('chatSession', JSON.stringify({
             me: state.me, pass: state.pass, way: $('protocol').value, outbox: [...state.outbox],
         }));
     } catch (e) { /* storage blocked (e.g. some private modes): you just log in again after a refresh */ }
 }
 
 function clearSession() {
-    try { sessionStorage.removeItem('chatSession'); } catch (e) { /* nothing saved */ }
+    try { localStorage.removeItem('chatSession'); } catch (e) { /* nothing saved */ }
 }
 
 // On page load: if this tab was logged in before the refresh, log straight back in
 function restoreSession() {
     let saved = null;
-    try { saved = JSON.parse(sessionStorage.getItem('chatSession')); } catch (e) { /* nothing usable */ }
+    try { saved = JSON.parse(localStorage.getItem('chatSession')); } catch (e) { /* nothing usable */ }
     if (!saved || !saved.me) return;
     $('username').value = saved.me;
     $('password').value = saved.pass;

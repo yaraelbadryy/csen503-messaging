@@ -5,13 +5,13 @@
     <meta charset="UTF-8">
     <!-- Makes the page fit the phone's screen width instead of looking tiny -->
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>CSEN503 Chat</title>
-    <link rel="stylesheet" href="style.css">
+    <title>WhatUp</title>
+    <link rel="stylesheet" href="style.css?v=3">
 </head>
 <body>
-        <!-- ===== Login screen ===== -->
+    <!-- ===== Login screen ===== -->
     <section id="loginView">
-        <h1>CSEN503 Chat</h1>
+        <h1>WhatUp</h1>
         <input id="username" placeholder="Username" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false">
         <input id="password" type="password" placeholder="Password">
 
@@ -21,43 +21,49 @@
             <option value="http">Way 2: HTTP polling</option>
         </select>
 
-        <button id="registerBtn">Register</button>
         <button id="loginBtn">Login</button>
+        <button id="registerBtn">Register</button>
         <p id="loginError"></p>
     </section>
-        <!-- ===== Chat screen (hidden until logged in) ===== -->
-    <section id="chatView" hidden>
-        <header>
-            <span id="myName"></span>
-            <span id="status">offline</span>
-            <button id="logoutBtn">Log out</button>
-        </header>
 
-        <!-- List of people and groups; tapping one opens its chat -->
-        <div id="convoPanel">
+    <!-- ===== Chat screen (hidden until logged in) ===== -->
+    <!-- Wide screen: chat list on the left, open chat in the middle.
+         Phone: the chat list first; tapping a chat opens it, "Chats" goes back (like WhatsApp). -->
+    <section id="chatView" hidden>
+        <aside id="sidebar">
+            <header>
+                <span id="myName"></span>
+                <span id="status">offline</span>
+                <button id="logoutBtn">Log out</button>
+            </header>
+            <!-- People and groups; tapping one opens its chat -->
             <ul id="convoList"></ul>
             <button id="newGroupBtn">New group</button>
-        </div>
+        </aside>
 
         <!-- The open chat: its title, its messages, and the box to type in -->
         <div id="chatPanel">
-            <h2 id="chatTitle">Pick a chat</h2>
+            <div id="chatHeader">
+                <button id="backBtn">‹ Chats</button>
+                <h2 id="chatTitle">Pick a chat</h2>
+            </div>
+            <!-- Latency test (Mahmoud's perf.js) for the performance measurements -->
+            <div id="perfPanel">
+                <button id="perfBtn">Run latency test</button>
+                <div id="perfResult"></div>
+            </div>
             <div id="chatLog"></div>
             <form id="sendForm">
                 <input id="messageInput" placeholder="Type a message" autocomplete="off">
                 <button type="submit">Send</button>
             </form>
         </div>
-                <!-- Latency test (Mahmoud's perf.js) for the performance measurements -->
-        <div id="perfPanel">
-            <button id="perfBtn">Run latency test</button>
-            <div id="perfResult"></div>
-        </div>
     </section>
 
-    <!-- Order matters: app.js uses things defined in http.js and perf.js -->
-    <script src="http.js"></script>
-    <script src="perf.js"></script>
-    <script src="app.js"></script>
+    <!-- Order matters: app.js uses things defined in http.js and perf.js.
+         "?v=3" makes phones fetch the new code instead of an old cached copy. -->
+    <script src="http.js?v=3"></script>
+    <script src="perf.js?v=3"></script>
+    <script src="app.js?v=3"></script>
 </body>
 </html>

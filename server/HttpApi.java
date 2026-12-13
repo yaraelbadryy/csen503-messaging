@@ -52,6 +52,7 @@ public class HttpApi {
         }
         byte[] bytes = Files.readAllBytes(file);
         ex.getResponseHeaders().set("Content-Type", contentType(file.toString()));
+        ex.getResponseHeaders().set("Cache-Control", "no-cache"); // phones always check for the newest page code
         ex.sendResponseHeaders(200, bytes.length);
         try (OutputStream out = ex.getResponseBody()) {
             out.write(bytes);
