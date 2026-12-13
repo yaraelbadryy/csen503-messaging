@@ -312,26 +312,30 @@ function handleGroupOk(line) {
 
 // ===== Stay logged in after a refresh =====
 // The login is kept in localStorage: it survives refreshes, new tabs and Safari closing the tab, until "Log out".
+// Backup: window.name, which a tab keeps through a refresh even when Safari blocks website storage
+// (iPhone setting "Block All Cookies").
 // Messages are not stored: after a refresh, LOGIN with lastSeq 0 gets the full history from the server again.
 
 // Saves who I am, which Way I use, and my waiting box (messages not ACKed yet)
 function saveSession() {
     if (state.me === null) return;
-    try {
-        localStorage.setItem('chatSession', JSON.stringify({
-            me: state.me, pass: state.pass, way: $('protocol').value, outbox: [...state.outbox],
-        }));
-    } catch (e) { /* storage blocked (e.g. some private modes): you just log in again after a refresh */ }
+    const data = JSON.stringify({ me: state.me, pass: state.pass, way: $('protocol').value, outbox: [...state.outbox] });
+    try { localStorage.setItem('chatSession', data); } catch (e) { /* storage blocked: the backup below still works */ }
+    window.name = 'whatup:' + data;   // backup for this tab
 }
 
 function clearSession() {
     try { localStorage.removeItem('chatSession'); } catch (e) { /* nothing saved */ }
+    window.name = '';
 }
 
 // On page load: if this tab was logged in before the refresh, log straight back in
 function restoreSession() {
+    let data = null;
+    try { data = localStorage.getItem('chatSession'); } catch (e) { /* storage blocked */ }
+    if (!data && window.name.startsWith('whatup:')) data = window.name.slice('whatup:'.length); // the backup
     let saved = null;
-    try { saved = JSON.parse(localStorage.getItem('chatSession')); } catch (e) { /* nothing usable */ }
+    try { saved = JSON.parse(data); } catch (e) { /* nothing usable */ }
     if (!saved || !saved.me) return;
     $('username').value = saved.me;
     $('password').value = saved.pass;

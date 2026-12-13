@@ -6,7 +6,7 @@
     <!-- Makes the page fit the phone's screen width instead of looking tiny -->
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>WhatUp</title>
-    <link rel="stylesheet" href="style.css?v=3">
+    <link rel="stylesheet" href="style.css?v=4">
 </head>
 <body>
     <!-- ===== Login screen ===== -->
@@ -32,8 +32,10 @@
     <section id="chatView" hidden>
         <aside id="sidebar">
             <header>
-                <span id="myName"></span>
-                <span id="status">offline</span>
+                <div id="who">
+                    <span id="brand">WhatUp</span>
+                    <span><span id="myName"></span> · <span id="status">offline</span></span>
+                </div>
                 <button id="logoutBtn">Log out</button>
             </header>
             <!-- People and groups; tapping one opens its chat -->
@@ -61,9 +63,9 @@
     </section>
 
     <!-- Order matters: app.js uses things defined in http.js and perf.js.
-         "?v=3" makes phones fetch the new code instead of an old cached copy. -->
-    <script src="http.js?v=3"></script>
-    <script src="perf.js?v=3"></script>
-    <script src="app.js?v=3"></script>
+         "?v=4" makes phones fetch the new code instead of an old cached copy. -->
+    <script src="http.js?v=4"></script>
+    <script src="perf.js?v=4"></script>
+    <script src="app.js?v=4"></script>
 </body>
 </html>

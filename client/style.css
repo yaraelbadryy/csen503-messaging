@@ -79,8 +79,10 @@ input:focus, select:focus { outline: none; border-color: var(--green) !important
     background: var(--green-dark);
     color: white;
 }
-#myName { flex: 1; font-size: 18px; font-weight: 600; }
-#status { font-size: 13px; opacity: 0.9; }
+#who { flex: 1; display: flex; flex-direction: column; gap: 2px; }
+#brand { font-size: 22px; font-weight: 700; }            /* the app's name, like WhatsApp's header */
+#who > span:last-child { font-size: 13px; opacity: 0.9; }
+#myName { font-weight: 600; }
 #status::before { content: "● "; color: #ff6b6b; }      /* red = offline */
 #status.online::before { color: #25d366; }              /* green = online */
 #logoutBtn {
