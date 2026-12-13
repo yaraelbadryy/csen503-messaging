@@ -204,7 +204,7 @@ function chatNameOf(msg) {
 // MSG|seq|msgId|from|to|time|text
 function handleMsg(line) {
     const f = splitFields(line, 7);
-    const msg = { seq: Number(f[1]), msgId: f[2], from: f[3], to: f[4], time: Number(f[5]), text: f[6] };
+    const msg = { seq: Number(f[1]), msgId: f[2], from: f[3], to: f[4], time: Number(f[5]), text: unpackText(f[6]) };
 
     // remember the highest seq, so after a reconnect we only ask for newer messages
     if (msg.seq > state.lastSeq) state.lastSeq = msg.seq;
@@ -259,7 +259,7 @@ function sortKey(m) {
 // Sends a chat message to a user or #group. Returns its msgId (Mahmoud's perf.js uses this).
 function sendChat(to, text) {
     const msgId = `${state.me}-${Date.now()}-${counter++}`;
-    const line = `MSG|${msgId}|${to}|${text}`;
+    const line = `MSG|${msgId}|${to}|${packText(text)}`;   // the text is packed so the line stays one line
 
     state.outbox.set(msgId, line);    // into the waiting box until the server ACKs it
     saveSession();                    // keep the waiting box even if the page is refreshed
@@ -272,11 +272,38 @@ function sendChat(to, text) {
 // Send button (or Enter key) in the chat screen
 $('sendForm').onsubmit = (e) => {
     e.preventDefault();                       // stop the browser from reloading the page
-    const text = $('messageInput').value.trim();
-    if (text === '' || state.current === null) return;   // nothing typed, or no chat open
+    const text = $('messageInput').value;     // sent exactly as typed: spaces and new lines are kept
+    if (text.trim() === '' || state.current === null) return;   // nothing typed, or no chat open
     sendChat(state.current, text);
     $('messageInput').value = '';             // clear the box
+    growInput();
 };
+
+// Laptop: Enter sends, Shift+Enter starts a new line. Phone: the return key starts a new line, "Send" sends.
+const touchScreen = window.matchMedia('(pointer: coarse)').matches;
+$('messageInput').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && !e.shiftKey && !touchScreen) {
+        e.preventDefault();
+        $('sendForm').requestSubmit();
+    }
+});
+
+// The box grows with the text, up to about 5 lines
+function growInput() {
+    const box = $('messageInput');
+    box.style.height = 'auto';
+    box.style.height = Math.min(box.scrollHeight, 120) + 'px';
+}
+$('messageInput').addEventListener('input', growInput);
+
+// One protocol line cannot hold a real line break, so inside a message's text
+// a new line travels as \n and a real backslash as \\; the receiver turns them back.
+function packText(text) {
+    return text.replace(/\\/g, '\\\\').replace(/\r?\n/g, '\\n');
+}
+function unpackText(text) {
+    return text.replace(/\\(\\|n)/g, (all, c) => (c === 'n' ? '\n' : '\\'));
+}
 // ACK|msgId|seq : the server saved my message
 function handleAck(line) {
     const f = line.split('|');

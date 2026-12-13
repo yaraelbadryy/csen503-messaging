@@ -6,7 +6,7 @@
     <!-- Makes the page fit the phone's screen width instead of looking tiny -->
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>WhatUp</title>
-    <link rel="stylesheet" href="style.css?v=4">
+    <link rel="stylesheet" href="style.css?v=5">
 </head>
 <body>
     <!-- ===== Login screen ===== -->
@@ -56,16 +56,17 @@
             </div>
             <div id="chatLog"></div>
             <form id="sendForm">
-                <input id="messageInput" placeholder="Type a message" autocomplete="off">
+                <!-- a textarea, so a message can have several lines -->
+                <textarea id="messageInput" rows="1" placeholder="Type a message"></textarea>
                 <button type="submit">Send</button>
             </form>
         </div>
     </section>
 
     <!-- Order matters: app.js uses things defined in http.js and perf.js.
-         "?v=4" makes phones fetch the new code instead of an old cached copy. -->
-    <script src="http.js?v=4"></script>
-    <script src="perf.js?v=4"></script>
-    <script src="app.js?v=4"></script>
+         "?v=5" makes phones fetch the new code instead of an old cached copy. -->
+    <script src="http.js?v=5"></script>
+    <script src="perf.js?v=5"></script>
+    <script src="app.js?v=5"></script>
 </body>
 </html>
