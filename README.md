@@ -80,14 +80,14 @@ Shared rules: one message = one line of `|`-separated fields; the free text is t
 - Counters are `AtomicInteger`/`AtomicLong`, read and reset in one atomic step (`getAndSet(0)`); a `ScheduledExecutorService` prints on its own thread, so printing never blocks the phones.
 
 ## 7. Performance evaluation — Mahmoud
-- **Tool:** the "Run latency test" button sends 20 messages, 300 ms apart, to the open chat. Phones' clocks are not synchronised, so the sender times its own copy (send → saved → copy back): network delay both ways + server and database time. Each case was run 3 times; the table shows the average.
-- **Cases:** near (~1 m) vs far (~10 m) from the hotspot (Way 1, chat with self); Way 1 vs Way 2 (chat with self); direct message vs `#team` with all 4 online (Way 1).
+- **Tool:** the "Run latency test" button sends 20 messages, 300 ms apart, to the open chat. Phones' clocks are not synchronised, so the sender times its own copy (send → saved → copy back): network delay both ways + server and database time. Each case was run 3 times on an iPhone; the table shows the average of the 3 runs.
+- **Setup:** measured on a home Wi-Fi router (laptop as server, iPhone as client), not the hotspot. Cases: near (~1 m) vs far (another room) from the router (Way 1, chat with self); Way 1 vs Way 2 (near, chat with self); direct (chat with self) vs a group with 3 members online (Way 1).
 
 | Metric | Case A (avg ms) | Case B (avg ms) | Why |
 | --- | --- | --- | --- |
-| Near vs far | __ | __ | Far away the signal is weaker: Wi-Fi drops to a slower rate and more frames are lost and resent |
-| Way 1 (WebSocket) vs Way 2 (HTTP polling) | __ | __ | Way 1 pushes at once; Way 2 waits for the next poll (every 1 s, about 500 ms on average) and sends full HTTP headers |
-| Direct vs group (4 members) | __ | __ | A group message is stored once but sent to every member's sockets, sender last, so the sender's copy waits for the others |
+| Near vs far | 25.0 | 23.8 | No real difference: one room away the signal was still strong, so Wi-Fi kept its rate; runs vary from about 2 to 48 ms, and the first runs include warm-up (the iPhone's Wi-Fi waking from power saving) |
+| Way 1 (WebSocket) vs Way 2 (HTTP polling) | 25.0 | 558.9 | Way 2 is about 22× slower: a message waits for the next poll (every 1 s, so about 500 ms on average) and each poll is a full HTTP request with headers; Way 1 pushes it at once |
+| Direct vs group (3 members) | 13.3 | 19.1 | A group message is stored once but sent to every member's sockets with the sender's copy last, so it waits for the others |
 
 ## 8. How to run
 1. The laptop joins the hotspot; run `Main` from the repo root (IntelliJ or VS Code) and allow Java through the firewall.
